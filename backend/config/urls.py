@@ -1,0 +1,29 @@
+from django.contrib import admin
+from django.conf import settings
+from django.conf.urls.static import static
+from django.urls import include, path
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+
+@api_view(["GET"])
+def health_check(request):
+    return Response({"status": "ok", "message": "Backend is running"})
+
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/health/", health_check, name="health-check"),
+    path("api/auth/", include("accounts.urls")),
+    path("api/organizations/", include("organizations.urls")),
+    path("api/contacts/", include("contacts.urls")),
+    path("api/conversations/", include("conversations.urls")),
+    path("api/whatsapp/", include("whatsapp.urls")),
+    path("api/templates/", include("templates.urls")),
+    path("api/automations/", include("automations.urls")),
+    path("api/analytics/", include("analytics.urls")),
+    path("api/tags/", include("support.urls")),
+]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
