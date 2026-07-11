@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
+import { MessageSquare, MoreHorizontal, Pencil, Plus, Save, Tags, Trash2, X } from "lucide-react";
 
 import {
   createContact,
@@ -48,6 +49,7 @@ function Contacts() {
   const [formData, setFormData] = useState(emptyContact);
   const [editingContactId, setEditingContactId] = useState(null);
   const [isContactFormOpen, setIsContactFormOpen] = useState(false);
+  const [openActionMenuId, setOpenActionMenuId] = useState(null);
   const [filters, setFilters] = useState({ search: "", status: "", source: "" });
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -115,6 +117,7 @@ function Contacts() {
   }
 
   function startEdit(contact) {
+    setOpenActionMenuId(null);
     setEditingContactId(contact.id);
     setFormData({
       full_name: contact.full_name || "",
@@ -131,6 +134,7 @@ function Contacts() {
   }
 
   async function manageContact(contact) {
+    setOpenActionMenuId(null);
     setSelectedContact(contact);
     setSelectedTagIds((contact.tags || []).map((tag) => tag.id));
     setContactNoteText("");
@@ -201,6 +205,7 @@ function Contacts() {
   }
 
   async function handleDelete(contact) {
+    setOpenActionMenuId(null);
     const confirmed = window.confirm(`Delete ${contact.full_name || contact.phone_number}?`);
     if (!confirmed) return;
 
@@ -217,6 +222,7 @@ function Contacts() {
   }
 
   async function openChat(contact) {
+    setOpenActionMenuId(null);
     setError("");
     setMessage("");
 
@@ -239,11 +245,11 @@ function Contacts() {
     <section className="dashboard-page contacts-page">
       <div className="dashboard-header">
         <div>
-          <p className="eyebrow">CRM</p>
           <h1>Contacts</h1>
         </div>
         <div className="actions">
           <button className="button button--primary" onClick={openCreateContactForm} type="button">
+            <Plus size={16} aria-hidden="true" />
             Create Contact
           </button>
           <Link className="button" to="/dashboard">
@@ -262,7 +268,7 @@ function Contacts() {
             <div className="contact-form__header">
               <h2>{editingContactId ? "Edit contact" : "Create contact"}</h2>
               <button aria-label="Close contact form" className="icon-button" onClick={closeContactForm} type="button">
-                X
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
 
@@ -312,6 +318,7 @@ function Contacts() {
 
             <div className="actions">
               <button className="button button--primary" disabled={isSaving} type="submit">
+                <Save size={16} aria-hidden="true" />
                 {isSaving ? "Saving..." : editingContactId ? "Update Contact" : "Create Contact"}
               </button>
               <button className="button" onClick={closeContactForm} type="button">
@@ -435,19 +442,38 @@ function Contacts() {
                     <td>
                       <div className="row-actions contact-table__actions">
                         <button className="button button--small" onClick={() => openChat(contact)} type="button">
+                          <MessageSquare size={14} aria-hidden="true" />
                           Open Chat
                         </button>
-                        <button className="button button--small" onClick={() => manageContact(contact)} type="button">
-                          Tags/Notes
-                        </button>
-                        <button className="button button--small" onClick={() => startEdit(contact)} type="button">
-                          Edit
-                        </button>
-                        {role === "owner" || role === "admin" ? (
-                          <button className="button button--small" onClick={() => handleDelete(contact)} type="button">
-                            Delete
+                        <div className="contact-action-menu">
+                          <button
+                            aria-expanded={openActionMenuId === contact.id}
+                            aria-label={`More actions for ${contact.full_name || contact.phone_number}`}
+                            className="icon-button contact-action-menu__trigger"
+                            onClick={() => setOpenActionMenuId((current) => (current === contact.id ? null : contact.id))}
+                            type="button"
+                          >
+                            <MoreHorizontal size={16} aria-hidden="true" />
                           </button>
-                        ) : null}
+                          {openActionMenuId === contact.id ? (
+                            <div className="contact-action-menu__content">
+                              <button onClick={() => manageContact(contact)} type="button">
+                                <Tags size={14} aria-hidden="true" />
+                                Tags/Notes
+                              </button>
+                              <button onClick={() => startEdit(contact)} type="button">
+                                <Pencil size={14} aria-hidden="true" />
+                                Edit
+                              </button>
+                              {role === "owner" || role === "admin" ? (
+                                <button onClick={() => handleDelete(contact)} type="button">
+                                  <Trash2 size={14} aria-hidden="true" />
+                                  Delete
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
                     </td>
                   </tr>

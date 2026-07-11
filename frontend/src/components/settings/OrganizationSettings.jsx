@@ -13,6 +13,7 @@ import {
   updateCurrentOrganization,
 } from "../../services/organizationService.js";
 import { clearTokens } from "../../services/tokenStorage.js";
+import { SettingsCard, SettingsGrid, SettingsSection } from "./SettingsLayout.jsx";
 
 function OrganizationSettings({ embedded = false }) {
   const navigate = useNavigate();
@@ -79,7 +80,6 @@ function OrganizationSettings({ embedded = false }) {
       {!embedded ? (
       <div className="dashboard-header">
         <div>
-          <p className="eyebrow">Settings</p>
           <h1>Organization</h1>
         </div>
         <Link className="button" to="/dashboard">
@@ -88,44 +88,42 @@ function OrganizationSettings({ embedded = false }) {
       </div>
       ) : null}
 
-      <form className="panel settings-form" onSubmit={handleSubmit}>
-        <h2>Current organization</h2>
-        <p>{organization?.name || "Loading..."}</p>
-        {role === "agent" ? <p className="auth-note">Your role can view this page, but only owners and admins can update organization settings.</p> : null}
+      <SettingsSection>
+        <SettingsGrid className="settings-grid--profile">
+          <SettingsCard as="form" className="settings-form settings-card--primary" onSubmit={handleSubmit}>
+            <div className="settings-card__header">
+              <div><h2>Current organization</h2><p>Update the workspace name shown throughout the CRM.</p></div>
+            </div>
+            {role === "agent" ? <p className="auth-note">Your role can view this page, but only owners and admins can update organization settings.</p> : null}
 
-        <label>
-          Organization name
-          <input
-            name="name"
-            onChange={(event) => setName(event.target.value)}
-            required
-            type="text"
-            value={name}
-          />
-        </label>
+            <label>
+              Organization name
+              <input name="name" onChange={(event) => setName(event.target.value)} required type="text" value={name} />
+            </label>
 
-        {message ? <p className="form-success">{message}</p> : null}
-        {error ? <p className="form-error">{error}</p> : null}
+            {message ? <p className="form-success">{message}</p> : null}
+            {error ? <p className="form-error">{error}</p> : null}
 
-        <button className="button button--primary" disabled={isSaving || role === "agent"} type="submit">
-          {isSaving ? "Saving..." : "Save Changes"}
-        </button>
-      </form>
+            <div className="settings-actions"><button className="button button--primary" disabled={isSaving || role === "agent"} type="submit">{isSaving ? "Saving..." : "Save Changes"}</button></div>
+          </SettingsCard>
 
-      {role === "owner" || role === "admin" ? (
-        <div className="panel">
-          <h2>Members</h2>
-          <div className="members-list">
-            {members.map((member) => (
-              <div className="member-row" key={member.id}>
-                <span>{member.email}</span>
-                <span>{member.role}</span>
-                <span>{member.status}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
+          <SettingsCard className="settings-summary-card">
+            <div className="settings-card__header"><div><h2>Workspace summary</h2><p>Organization and access overview.</p></div></div>
+            <dl className="settings-summary-list">
+              <div><dt>Organization</dt><dd>{organization?.name || "Loading..."}</dd></div>
+              <div><dt>Your role</dt><dd className="pill">{role}</dd></div>
+              <div><dt>Visible members</dt><dd>{members.length}</dd></div>
+            </dl>
+          </SettingsCard>
+        </SettingsGrid>
+
+        {role === "owner" || role === "admin" ? (
+          <SettingsCard>
+            <div className="settings-card__header"><div><h2>Members</h2><p>People with access to this workspace.</p></div><span className="pill">{members.length} total</span></div>
+            <div className="members-list">{members.map((member) => <div className="member-row" key={member.id}><span>{member.email}</span><span>{member.role}</span><span className={`pill pill--${member.status}`}>{member.status}</span></div>)}</div>
+          </SettingsCard>
+        ) : null}
+      </SettingsSection>
     </section>
   );
 }

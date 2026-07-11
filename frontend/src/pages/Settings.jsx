@@ -5,6 +5,7 @@ import TagsSettings from "../components/settings/TagsSettings.jsx";
 import TeamSettings from "../components/settings/TeamSettings.jsx";
 import Templates from "../components/settings/Templates.jsx";
 import WhatsAppSettings from "../components/settings/WhatsAppSettings.jsx";
+import "../components/settings/settings-layout.css";
 
 /**
  * Settings Page
@@ -40,30 +41,31 @@ function Settings() {
 
   return (
     <section className="dashboard-page settings-page">
-      <div className="dashboard-header">
-        <div>
-          <p className="eyebrow">Settings</p>
-          <h1>Settings</h1>
-          <p>Manage workspace profile, WhatsApp configuration, templates, tags, and team access.</p>
-        </div>
-        <Link className="button" to="/dashboard">
-          Dashboard
-        </Link>
-      </div>
-
-      <div className="settings-tabs">
-        {tabs.map(([tab, label]) => (
-          <Link
-            className={activeTab === tab ? "settings-tab settings-tab--active" : "settings-tab"}
-            key={tab}
-            to={`/settings?tab=${tab}`}
-          >
-            {label}
+      <div className="settings-shell">
+        <div className="dashboard-header settings-header">
+          <div>
+            <h1>Settings</h1>
+            <p>Manage workspace profile, WhatsApp configuration, templates, tags, and team access.</p>
+          </div>
+          <Link className="button" to="/dashboard">
+            Dashboard
           </Link>
-        ))}
-      </div>
+        </div>
 
-      <div className="settings-content">{renderContent()}</div>
+        <nav aria-label="Settings sections" className="settings-tabs">
+          {tabs.map(([tab, label]) => (
+            <Link
+              className={activeTab === tab ? "settings-tab settings-tab--active" : "settings-tab"}
+              key={tab}
+              to={`/settings?tab=${tab}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="settings-content">{renderContent()}</div>
+      </div>
     </section>
   );
 }

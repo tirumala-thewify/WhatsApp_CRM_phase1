@@ -44,7 +44,6 @@ function Login() {
   return (
     <section className="auth-page">
       <form className="auth-form" onSubmit={handleSubmit}>
-        <p className="eyebrow">Welcome Back</p>
         <h1>Login</h1>
 
         <label>

@@ -128,7 +128,6 @@ function InviteAccept() {
   return (
     <section className="auth-page">
       <div className="auth-form">
-        <p className="eyebrow">Team Invitation</p>
         <h1>Accept invitation</h1>
 
         {isLoading ? <p>Loading invitation...</p> : null}

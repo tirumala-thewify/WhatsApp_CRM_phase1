@@ -43,6 +43,9 @@ INSTALLED_APPS = [
     "whatsapp",
     "templates",
     "automations",
+    "flows",
+    "pipelines",
+    "broadcasts",
     "analytics",
     "realtime",
 ]

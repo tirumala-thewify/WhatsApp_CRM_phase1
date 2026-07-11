@@ -41,7 +41,6 @@ function Register() {
   return (
     <section className="auth-page">
       <form className="auth-form" onSubmit={handleSubmit}>
-        <p className="eyebrow">Create Account</p>
         <h1>Register</h1>
 
         <label>

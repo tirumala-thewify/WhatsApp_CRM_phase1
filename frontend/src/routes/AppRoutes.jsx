@@ -7,6 +7,7 @@ import AutomationBuilder from "../pages/AutomationBuilder.jsx";
 import Broadcasts from "../pages/Broadcasts.jsx";
 import Contacts from "../pages/Contacts.jsx";
 import Flows from "../pages/Flows.jsx";
+import FlowBuilder from "../pages/FlowBuilder.jsx";
 import Inbox from "../pages/Inbox.jsx";
 import InviteAccept from "../pages/InviteAccept.jsx";
 import MainLayout from "../layouts/MainLayout.jsx";
@@ -35,6 +36,8 @@ function AppRoutes() {
             <Route path="automations" element={<Automations />} />
             <Route path="automations/new" element={<AutomationBuilder />} />
             <Route path="flows" element={<Flows />} />
+            <Route path="flows/new" element={<FlowBuilder />} />
+            <Route path="flows/:flowId/edit" element={<FlowBuilder />} />
             <Route path="reports" element={<Reports />} />
             <Route path="settings" element={<Settings />} />
             <Route path="settings/organization" element={<Navigate replace to="/settings?tab=profile" />} />

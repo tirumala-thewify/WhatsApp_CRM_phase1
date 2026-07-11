@@ -1,8 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import {
+  BadgeDollarSign,
+  BarChart3,
+  Handshake,
+  Inbox,
+  Megaphone,
+  MessageCircle,
+  Send,
+  Timer,
+  UserPlus,
+  Workflow,
+} from "lucide-react";
 
 import { getAnalyticsSummary, getMessagesAnalytics } from "../services/analyticsService.js";
 import { getCurrentUser, logout } from "../services/authService.js";
+import { getDeals } from "../services/pipelineService.js";
 import { clearTokens } from "../services/tokenStorage.js";
 
 /**
@@ -13,20 +26,21 @@ import { clearTokens } from "../services/tokenStorage.js";
  */
 
 const metricCards = [
-  { key: "open_conversations", label: "Active Conversations", helper: "No change vs yesterday", icon: "IC" },
-  { key: "new_contacts_today", label: "New Contacts Today", helper: "No change vs yesterday", icon: "NC" },
-  { key: "open_deals_value", label: "Open Deals Value", prefix: "$", helper: "0 open deals", icon: "$" },
-  { key: "outbound_messages_today", label: "Messages Sent Today", helper: "No change vs yesterday", icon: "MS" },
+  { key: "open_conversations", label: "Active Conversations", helper: "No change vs yesterday", icon: MessageCircle },
+  { key: "new_contacts_today", label: "New Contacts Today", helper: "No change vs yesterday", icon: UserPlus },
+  { key: "open_deals_value", label: "Open Deals Value", prefix: "$", icon: BadgeDollarSign },
+  { key: "outbound_messages_today", label: "Messages Sent Today", helper: "No change vs yesterday", icon: Send },
 ];
 
 const quickActions = [
-  ["New Contact", "/contacts", "NC"],
-  ["New Deal", "/pipelines", "ND"],
-  ["New Broadcast", "/broadcasts", "NB"],
-  ["New Automation", "/automations/new", "NA"],
+  ["New Contact", "/contacts", UserPlus],
+  ["New Deal", "/pipelines", Handshake],
+  ["New Broadcast", "/broadcasts", Megaphone],
+  ["New Automation", "/automations/new", Workflow],
 ];
 
 const conversationRanges = [7, 30, 90];
+const pipelineStages = ["New", "Qualified", "Proposal", "Won"];
 
 function hasConversationActivity(data) {
   return (data || []).some((item) => item.total > 0);
@@ -34,6 +48,31 @@ function hasConversationActivity(data) {
 
 function maxConversationCount(data) {
   return Math.max(1, ...(data || []).map((item) => item.total || 0));
+}
+
+function buildDealSummary(deals) {
+  const openDeals = (deals || []).filter((deal) => deal.status === "open");
+  const openDealsValue = openDeals.reduce((sum, deal) => sum + Number(deal.value || 0), 0);
+  const valueByStage = pipelineStages.map((stage) => ({
+    stage,
+    count: openDeals.filter((deal) => deal.stage === stage).length,
+    value: openDeals
+      .filter((deal) => deal.stage === stage)
+      .reduce((sum, deal) => sum + Number(deal.value || 0), 0),
+  }));
+
+  return {
+    open_deals_count: openDeals.length,
+    open_deals_value: openDealsValue,
+    pipeline_value_by_stage: valueByStage,
+  };
+}
+
+function formatNumber(value) {
+  return Number(value || 0).toLocaleString(undefined, {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+  });
 }
 
 function Dashboard() {
@@ -67,9 +106,10 @@ function Dashboard() {
       }
 
       try {
-        const summaryData = await getAnalyticsSummary();
+        const [summaryData, dealsData] = await Promise.all([getAnalyticsSummary(), getDeals()]);
+        const dealSummary = buildDealSummary(dealsData);
         if (isMounted) {
-          setSummary(summaryData);
+          setSummary({ ...summaryData, ...dealSummary });
         }
       } catch (requestError) {
         if (requestError.response?.status === 401) {
@@ -152,7 +192,6 @@ function Dashboard() {
     <section className="dashboard-page dashboard-page--home">
       <div className="dashboard-header">
         <div>
-          <p className="eyebrow">Dashboard</p>
           <h1>Dashboard</h1>
           <p>Live analytics across conversations, contacts, deals, broadcasts, and automations.</p>
         </div>
@@ -165,14 +204,18 @@ function Dashboard() {
         {isLoadingSummary ? <p className="dashboard-loading">Loading summary...</p> : null}
         {!isLoadingSummary && summary ? (
           <div className="summary-grid">
-            {metricCards.map(({ key, label, prefix = "", helper, icon }) => (
+            {metricCards.map(({ key, label, prefix = "", helper, icon: Icon }) => (
               <div className="summary-card" key={key}>
                 <div className="summary-card__header">
                   <span>{label}</span>
-                  <small aria-hidden="true">{icon}</small>
+                  <small aria-hidden="true"><Icon size={16} strokeWidth={2} /></small>
                 </div>
-                <strong>{prefix}{summary[key] ?? 0}</strong>
-                <small>{helper}</small>
+                <strong>{prefix}{formatNumber(summary[key])}</strong>
+                <small>
+                  {key === "open_deals_value"
+                    ? `${summary.open_deals_count || 0} open ${(summary.open_deals_count || 0) === 1 ? "deal" : "deals"}`
+                    : helper}
+                </small>
               </div>
             ))}
           </div>
@@ -186,9 +229,9 @@ function Dashboard() {
           <p>Jump into common CRM workflows.</p>
         </div>
         <div className="quick-action-grid">
-        {quickActions.map(([label, to, icon]) => (
+        {quickActions.map(([label, to, Icon]) => (
           <Link className="quick-action-card" key={to} to={to}>
-            <small aria-hidden="true">{icon}</small>
+            <small aria-hidden="true"><Icon size={17} strokeWidth={2} /></small>
             <span>{label}</span>
           </Link>
         ))}
@@ -240,7 +283,7 @@ function Dashboard() {
           ) : null}
           {!isLoadingConversationAnalytics && !conversationError && !hasConversationActivity(conversationAnalytics) ? (
             <div className="chart-empty">
-              <span className="chart-empty__icon" aria-hidden="true">CT</span>
+              <span className="chart-empty__icon" aria-hidden="true"><Inbox size={18} strokeWidth={2} /></span>
               <strong>No message activity in this range</strong>
               <span>Send or receive messages to start populating this chart.</span>
             </div>
@@ -250,18 +293,30 @@ function Dashboard() {
         <article className="panel chart-panel">
           <h2>Pipeline Value</h2>
           <p>Open deals by stage</p>
-          <div className="chart-empty">
-            <span className="chart-empty__icon" aria-hidden="true">PV</span>
-            <strong>No open deals yet</strong>
-            <span>Create deals in Pipelines to see stage breakdowns here.</span>
-          </div>
+          {(summary?.pipeline_value_by_stage || []).some((item) => item.count > 0 || item.value > 0) ? (
+            <div className="pipeline-analytics">
+              {summary.pipeline_value_by_stage.map((item) => (
+                <div className="pipeline-analytics__row" key={item.stage}>
+                  <span>{item.stage}</span>
+                  <strong>${formatNumber(item.value)}</strong>
+                  <small>{item.count} {(item.count || 0) === 1 ? "deal" : "deals"}</small>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="chart-empty">
+              <span className="chart-empty__icon" aria-hidden="true"><BarChart3 size={18} strokeWidth={2} /></span>
+              <strong>No open deals yet</strong>
+              <span>Create deals in Pipelines to see stage breakdowns here.</span>
+            </div>
+          )}
         </article>
 
         <article className="panel chart-panel chart-panel--full">
           <h2>Average First Response Time</h2>
           <p>Minutes to reply to a customer's first unreplied message, by weekday.</p>
           <div className="chart-empty">
-            <span className="chart-empty__icon" aria-hidden="true">RT</span>
+            <span className="chart-empty__icon" aria-hidden="true"><Timer size={18} strokeWidth={2} /></span>
             <strong>No replies recorded yet</strong>
             <span>This chart fills in as you reply to customer messages.</span>
           </div>

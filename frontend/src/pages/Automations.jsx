@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Copy, FileText, Pencil, Plus, Save, Trash2 } from "lucide-react";
 
 import {
   createAutomation,
@@ -46,12 +47,13 @@ const emptyForm = {
   name: "",
   description: "",
   trigger_type: "inbound_message_received",
+  condition_logic: "and",
   conditions_json: conditionExample,
   actions_json: actionExample,
   is_active: true,
 };
 
-const logsPageSize = 5;
+const defaultLogsPageSize = 5;
 
 const triggers = [
   ["inbound_message_received", "Inbound message received"],
@@ -59,32 +61,64 @@ const triggers = [
   ["contact_created", "Contact created"],
   ["tag_added", "Tag added"],
   ["conversation_status_changed", "Conversation status changed"],
+  ["deal_created", "Deal created"],
+  ["deal_stage_changed", "Deal stage changed"],
+  ["broadcast_completed", "Broadcast completed"],
 ];
 
 const quickStartTemplates = [
   {
+    id: "welcome-message",
     name: "Welcome Message",
     description: "Auto-reply to first-time contacts with a greeting.",
+    badge: "Auto Reply",
     trigger_type: "inbound_message_received",
+    condition_logic: "and",
+    conditions_json: [{ field: "first_message", operator: "is", value: true }],
     actions_json: [{ type: "send_message", text: "Welcome! Thanks for messaging us. How can we help?" }],
   },
   {
+    id: "out-of-office",
     name: "Out of Office",
     description: "Reply during off-hours so nobody is left waiting.",
+    badge: "Business Hours",
     trigger_type: "inbound_message_received",
+    condition_logic: "and",
+    conditions_json: [{ field: "business_hours", operator: "outside", value: "" }],
     actions_json: [{ type: "send_message", text: "Thanks for your message. We are currently offline and will reply soon." }],
   },
   {
+    id: "lead-qualifier",
     name: "Lead Qualifier",
-    description: "Ask qualification questions to filter inbound leads.",
+    description: "Capture pricing or demo intent and route qualified leads.",
+    badge: "Lead Capture",
     trigger_type: "inbound_message_received",
-    actions_json: [{ type: "send_message", text: "Could you share your budget and preferred timeline?" }],
+    condition_logic: "or",
+    conditions_json: [
+      { field: "message_text_contains", operator: "icontains", value: "price" },
+      { field: "message_text_contains", operator: "icontains", value: "demo" },
+      { field: "message_text_contains", operator: "icontains", value: "plan" },
+      { field: "message_text_contains", operator: "icontains", value: "cost" },
+    ],
+    actions_json: [
+      { type: "add_tag", tag_name: "Price Enquiry" },
+      { type: "create_deal", stage: "New" },
+      { type: "send_message", text: "Thanks for your interest. Could you share your budget and preferred timeline?" },
+      { type: "create_notification", message: "New pricing or demo enquiry received." },
+    ],
   },
   {
+    id: "follow-up-reminder",
     name: "Follow-up Reminder",
     description: "Nudge the team when a contact needs a follow-up.",
+    badge: "Reminder",
     trigger_type: "conversation_status_changed",
-    actions_json: [{ type: "add_conversation_note", note: "Follow up with this contact within 24 hours." }],
+    condition_logic: "and",
+    conditions_json: [{ field: "conversation_status", operator: "equals", value: "pending" }],
+    actions_json: [
+      { type: "add_contact_note", note: "Follow up with this contact within 24 hours." },
+      { type: "create_notification", message: "Follow-up reminder: contact needs attention." },
+    ],
   },
 ];
 
@@ -146,6 +180,7 @@ function Automations() {
   const [simulationForm, setSimulationForm] = useState({ conversation_id: "", text: "what is the price?" });
   const [editingRuleId, setEditingRuleId] = useState(null);
   const [logsPage, setLogsPage] = useState(1);
+  const [logsPageSize, setLogsPageSize] = useState(defaultLogsPageSize);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
@@ -158,7 +193,7 @@ function Automations() {
   useEffect(() => {
     const totalPages = Math.max(1, Math.ceil(logs.length / logsPageSize));
     setLogsPage((currentPage) => Math.min(currentPage, totalPages));
-  }, [logs.length]);
+  }, [logs.length, logsPageSize]);
 
   async function loadPageData() {
     setIsLoading(true);
@@ -215,6 +250,7 @@ function Automations() {
       name: rule.name || "",
       description: rule.description || "",
       trigger_type: rule.trigger_type || "inbound_message_received",
+      condition_logic: rule.condition_logic || "and",
       conditions_json: JSON.stringify(rule.conditions_json || [], null, 2),
       actions_json: JSON.stringify(rule.actions_json || [], null, 2),
       is_active: Boolean(rule.is_active),
@@ -234,27 +270,10 @@ function Automations() {
     setLogsPage(1);
   }
 
-  async function createFromTemplate(template) {
-    setIsSaving(true);
+  function openTemplateBuilder(template) {
     setError("");
     setMessage("");
-
-    try {
-      await createAutomation({
-        name: template.name,
-        description: template.description,
-        trigger_type: template.trigger_type,
-        conditions_json: [],
-        actions_json: template.actions_json,
-        is_active: false,
-      });
-      setMessage(`${template.name} draft created.`);
-      await loadPageData();
-    } catch (requestError) {
-      setError(formatBackendError(requestError.response?.data) || "Unable to create template automation.");
-    } finally {
-      setIsSaving(false);
-    }
+    navigate("/automations/new", { state: { template } });
   }
 
   async function toggleRule(rule) {
@@ -279,6 +298,7 @@ function Automations() {
         name: `${rule.name} copy`,
         description: rule.description || "",
         trigger_type: rule.trigger_type,
+        condition_logic: rule.condition_logic || "and",
         conditions_json: rule.conditions_json || [],
         actions_json: rule.actions_json || [],
         is_active: false,
@@ -301,6 +321,7 @@ function Automations() {
         name: formData.name,
         description: formData.description,
         trigger_type: formData.trigger_type,
+        condition_logic: formData.condition_logic,
         conditions_json: parseJsonField(formData.conditions_json, "Conditions"),
         actions_json: parseJsonField(formData.actions_json, "Actions"),
         is_active: formData.is_active,
@@ -367,11 +388,11 @@ function Automations() {
     <section className="dashboard-page">
       <div className="dashboard-header">
         <div>
-          <p className="eyebrow">Rules</p>
           <h1>Automations</h1>
           <p>Build workflows that react to WhatsApp events automatically.</p>
         </div>
         <Link className="button button--primary" to="/automations/new">
+          <Plus size={16} aria-hidden="true" />
           Create Automation
         </Link>
       </div>
@@ -384,11 +405,13 @@ function Automations() {
               className="template-card"
               disabled={isSaving}
               key={template.name}
-              onClick={() => createFromTemplate(template)}
+              onClick={() => openTemplateBuilder(template)}
               type="button"
             >
+              <span className="template-card__badge">{template.badge}</span>
               <strong>{template.name}</strong>
               <span>{template.description}</span>
+              <small>Customize</small>
             </button>
           ))}
         </div>
@@ -411,6 +434,13 @@ function Automations() {
                   {label}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            Condition logic
+            <select name="condition_logic" onChange={updateFormField} value={formData.condition_logic}>
+              <option value="and">All conditions (AND)</option>
+              <option value="or">Any condition (OR)</option>
             </select>
           </label>
         </div>
@@ -460,6 +490,7 @@ function Automations() {
 
         <div className="actions">
           <button className="button button--primary" disabled={isSaving} type="submit">
+            <Save size={16} aria-hidden="true" />
             {isSaving ? "Saving..." : editingRuleId ? "Update Automation" : "Create Automation"}
           </button>
           {editingRuleId ? (
@@ -472,12 +503,17 @@ function Automations() {
       ) : null}
 
       <div className="contacts-panel">
-        <h2>Automation rules</h2>
+        <div className="automation-rules-heading">
+          <div>
+            <h2>Automation rules</h2>
+            <p>Only saved automation rules from your workspace appear here.</p>
+          </div>
+        </div>
         {isLoading ? <p>Loading automations...</p> : null}
         {!isLoading && rules.length === 0 ? (
           <div className="panel empty-state">
             <strong>No automation rules yet</strong>
-            <span>Use a quick-start template or open the builder to create your first rule.</span>
+            <span>No automation rules yet. Create one from scratch or customize a quick-start template.</span>
           </div>
         ) : null}
         {!isLoading && rules.length > 0 ? (
@@ -501,6 +537,9 @@ function Automations() {
                     <span className="badge automation-card__trigger-badge" title={rule.trigger_type}>
                       {rule.trigger_type}
                     </span>
+                    <span className="badge automation-card__trigger-badge" title="Condition logic">
+                      {(rule.condition_logic || "and").toUpperCase()}
+                    </span>
                   </div>
 
                   <dl className="automation-card__stats">
@@ -516,15 +555,19 @@ function Automations() {
 
                   <footer className="automation-actions">
                     <button className="button button--small" onClick={() => startEdit(rule)} type="button">
+                      <Pencil size={14} aria-hidden="true" />
                       Edit
                     </button>
                     <button className="button button--small" onClick={() => duplicateRule(rule)} type="button">
+                      <Copy size={14} aria-hidden="true" />
                       Duplicate
                     </button>
                     <a className="button button--small" href="#automation-logs" onClick={openLogs}>
+                      <FileText size={14} aria-hidden="true" />
                       Logs
                     </a>
                     <button className="button button--small" onClick={() => handleDelete(rule)} type="button">
+                      <Trash2 size={14} aria-hidden="true" />
                       Delete
                     </button>
                   </footer>
@@ -603,9 +646,22 @@ function Automations() {
             </div>
 
             <div className="table-pagination">
-              <span>Rows per page: {logsPageSize}</span>
-              <span>Page {logsPage} of {logsTotalPages}</span>
-              <div className="row-actions">
+              <label className="table-pagination__size">
+                Rows per page
+                <select
+                  onChange={(event) => {
+                    setLogsPageSize(Number(event.target.value));
+                    setLogsPage(1);
+                  }}
+                  value={logsPageSize}
+                >
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                  <option value="20">20</option>
+                </select>
+              </label>
+              <span className="table-pagination__page">Page {logsPage} of {logsTotalPages}</span>
+              <div className="table-pagination__actions">
                 <button
                   className="button button--small"
                   disabled={logsPage === 1}

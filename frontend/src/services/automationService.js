@@ -19,12 +19,23 @@ export async function deleteAutomation(ruleId) {
   await apiClient.delete(`/automations/${ruleId}/`);
 }
 
-export async function getAutomationLogs() {
-  const response = await apiClient.get("/automations/logs/");
+export async function getAutomationLogs(filters = {}) {
+  const response = await apiClient.get("/automations/logs/", { params: filters });
   return response.data;
 }
 
 export async function simulateInboundMessage(data) {
-  const response = await apiClient.post("/automations/simulate-inbound/", data);
+  const response = await apiClient.post("/whatsapp/simulate-inbound/", data);
   return response.data;
+}
+
+export async function getAutomationMedia() {
+  return (await apiClient.get("/automations/media/")).data;
+}
+
+export async function uploadAutomationMedia(file, mediaType) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("media_type", mediaType);
+  return (await apiClient.post("/automations/media/", formData, { headers: { "Content-Type": "multipart/form-data" } })).data;
 }

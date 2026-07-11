@@ -1,0 +1,29 @@
+.dashboard-page.settings-page {
+  padding: 30px clamp(18px, 3vw, 42px) 48px;
+}
+
+.settings-page .settings-tabs {
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+}
+
+.settings-page .settings-tab {
+  min-height: 40px;
+  padding: 8px 14px;
+}
+
+.settings-page .settings-content,
+.settings-page .settings-embedded-page {
+  gap: 18px;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .dashboard-page.settings-page {
+    padding: 16px 12px 32px;
+  }
+}

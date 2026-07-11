@@ -13,6 +13,7 @@ import {
   updateWhatsAppConfig,
 } from "../../services/whatsappService.js";
 import { clearTokens } from "../../services/tokenStorage.js";
+import { SettingsCard, SettingsGrid, SettingsSection } from "./SettingsLayout.jsx";
 
 const emptyConfig = {
   business_name: "",
@@ -168,7 +169,6 @@ function WhatsAppSettings({ embedded = false }) {
       {!embedded ? (
       <div className="dashboard-header">
         <div>
-          <p className="eyebrow">Settings</p>
           <h1>Settings</h1>
           <p>Manage your WhatsApp integration credentials and webhook setup.</p>
         </div>
@@ -188,8 +188,9 @@ function WhatsAppSettings({ embedded = false }) {
         </div>
       ) : null}
 
-      <div className="whatsapp-settings-layout">
-        <form className="panel settings-form whatsapp-form" onSubmit={handleSubmit}>
+      <SettingsSection>
+      <SettingsGrid className="settings-grid--sidebar whatsapp-settings-layout">
+        <SettingsCard as="form" className="settings-form whatsapp-form settings-card--primary" onSubmit={handleSubmit}>
           <div className="connection-banner">
             <span className={savedConfig?.is_active ? "status-dot status-dot--connected" : "status-dot"} />
             <div>
@@ -202,7 +203,7 @@ function WhatsAppSettings({ embedded = false }) {
             </div>
           </div>
 
-          <h2>API Credentials</h2>
+          <div className="settings-card__header"><div><h2>WhatsApp configuration</h2><p>Business details, Meta identifiers, and protected API credentials.</p></div></div>
           {isLoading ? <p>Loading WhatsApp settings...</p> : null}
           {!isLoading && savedConfig ? (
             <div className="config-status">
@@ -292,9 +293,9 @@ function WhatsAppSettings({ embedded = false }) {
               Test API Connection
             </button>
           </div>
-        </form>
+        </SettingsCard>
 
-        <aside className="panel setup-card">
+        <SettingsCard as="aside" className="setup-card">
           <h2>Setup Instructions</h2>
           <p>Follow these steps to connect your WhatsApp Business API.</p>
           <div className="accordion-list">
@@ -316,8 +317,9 @@ function WhatsAppSettings({ embedded = false }) {
           >
             Meta WhatsApp API Documentation
           </a>
-        </aside>
-      </div>
+        </SettingsCard>
+      </SettingsGrid>
+      </SettingsSection>
     </section>
   );
 }

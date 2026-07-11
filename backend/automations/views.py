@@ -1,10 +1,8 @@
 import os
 
-from django.conf import settings
-from django.db import transaction
-from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -12,11 +10,9 @@ from conversations.models import Conversation, Message
 from conversations.serializers import MessageSerializer
 from organizations.models import OrganizationMember
 from organizations.permissions import can_manage_settings, get_current_membership
-from realtime.utils import broadcast_inbox_event
 
-from .models import AutomationLog, AutomationRule
-from .serializers import AutomationLogSerializer, AutomationRuleSerializer
-from .services import enqueue_automations
+from .models import AutomationLog, AutomationMedia, AutomationRule
+from .serializers import AutomationLogSerializer, AutomationMediaSerializer, AutomationRuleSerializer
 
 
 class SimulateInboundMessageSerializer(serializers.Serializer):
@@ -133,20 +129,56 @@ class AutomationLogListView(APIView):
         if organization is None:
             return Response({"detail": "No active organization found."}, status=status.HTTP_404_NOT_FOUND)
 
-        logs = AutomationLog.objects.select_related("rule").filter(organization=organization)[:100]
+        logs = AutomationLog.objects.select_related("rule").filter(organization=organization)
+        rule_id = request.query_params.get("rule")
+        if rule_id:
+            logs = logs.filter(rule_id=rule_id)
+        logs = logs[:100]
         return Response(AutomationLogSerializer(logs, many=True).data)
+
+
+MEDIA_MIME_TYPES = {
+    "image": {"image/jpeg", "image/png", "image/webp"},
+    "document": {"application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+    "video": {"video/mp4"},
+    "audio": {"audio/mpeg", "audio/ogg", "audio/mp4", "audio/x-m4a"},
+}
+MEDIA_SIZE_LIMITS = {"image": 5 * 1024 * 1024, "document": 100 * 1024 * 1024, "video": 16 * 1024 * 1024, "audio": 16 * 1024 * 1024}
+
+
+class AutomationMediaListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get(self, request):
+        membership = get_current_membership(request.user)
+        if not can_manage_settings(membership):
+            return Response({"detail": "Only owners and admins can manage automation media."}, status=status.HTTP_403_FORBIDDEN)
+        media = AutomationMedia.objects.filter(organization=membership.organization)
+        return Response(AutomationMediaSerializer(media, many=True, context={"request": request}).data)
+
+    def post(self, request):
+        membership = get_current_membership(request.user)
+        if not can_manage_settings(membership):
+            return Response({"detail": "Only owners and admins can manage automation media."}, status=status.HTTP_403_FORBIDDEN)
+        upload = request.FILES.get("file")
+        media_type = str(request.data.get("media_type", "")).strip()
+        if not upload or media_type not in MEDIA_MIME_TYPES:
+            return Response({"detail": "A file and valid media_type are required."}, status=status.HTTP_400_BAD_REQUEST)
+        mime_type = getattr(upload, "content_type", "") or ""
+        if mime_type not in MEDIA_MIME_TYPES[media_type]:
+            return Response({"detail": f"Unsupported file type for {media_type}."}, status=status.HTTP_400_BAD_REQUEST)
+        if upload.size > MEDIA_SIZE_LIMITS[media_type]:
+            limit_mb = MEDIA_SIZE_LIMITS[media_type] // (1024 * 1024)
+            return Response({"detail": f"{media_type.title()} files must be {limit_mb}MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
+        item = AutomationMedia.objects.create(organization=membership.organization, file=upload, filename=os.path.basename(upload.name), mime_type=mime_type, media_type=media_type, size=upload.size, created_by=request.user)
+        return Response(AutomationMediaSerializer(item, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class AutomationSimulateInboundMessageView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        if not settings.DEBUG and os.environ.get("WHATSAPP_SEND_MODE", "mock").lower() != "mock":
-            return Response(
-                {"detail": "Inbound simulation is available only in local/developer mode."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         membership = get_current_membership(request.user)
         organization = membership.organization if membership else None
         if organization is None:
@@ -165,47 +197,14 @@ class AutomationSimulateInboundMessageView(APIView):
         except Conversation.DoesNotExist:
             return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        with transaction.atomic():
-            message = Message.objects.create(
-                organization=organization,
-                conversation=conversation,
-                sender_type=Message.SENDER_CONTACT,
-                direction=Message.DIRECTION_INBOUND,
-                message_type=Message.TYPE_TEXT,
-                text=serializer.validated_data["text"],
-                external_message_id=f"dev-inbound-{timezone.now().timestamp()}-{conversation.id}",
-                delivery_status=Message.DELIVERY_DELIVERED,
-                sent_at=timezone.now(),
-            )
-            conversation.last_message_at = message.sent_at or message.created_at
-            conversation.save(update_fields=["last_message_at", "updated_at"])
-
-            automation_context = {
-                "contact": conversation.contact,
-                "conversation": conversation,
-                "message": message,
-                "message_text": message.text,
-            }
-
-        enqueue_automations(
-            AutomationRule.TRIGGER_INBOUND_MESSAGE_RECEIVED,
-            organization,
-            automation_context,
-        )
-
-        broadcast_inbox_event(
-            organization.id,
-            "message.created",
-            conversation_id=conversation.id,
-            message_id=message.id,
-            contact_id=conversation.contact_id,
-            delivery_status=message.delivery_status,
-        )
+        from whatsapp.simulation import simulate_inbound_message
+        message, duplicate = simulate_inbound_message(organization, text=serializer.validated_data["text"], conversation=conversation, message_id=str(request.data.get("message_id", "")))
 
         return Response(
             {
-                "detail": "Inbound message simulated.",
+                "detail": "Duplicate simulated message ignored." if duplicate else "Inbound message simulated.",
+                "duplicate": duplicate,
                 "message": MessageSerializer(message, context={"request": request}).data,
             },
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_200_OK if duplicate else status.HTTP_201_CREATED,
         )

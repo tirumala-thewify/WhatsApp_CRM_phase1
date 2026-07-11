@@ -18,6 +18,7 @@ import {
 } from "../../services/organizationService.js";
 import { clearTokens } from "../../services/tokenStorage.js";
 import { notify } from "../../services/notificationService.js";
+import { SettingsCard, SettingsSection, SettingsTableWrapper } from "./SettingsLayout.jsx";
 
 function formatDate(value) {
   if (!value) return "-";
@@ -190,7 +191,6 @@ function TeamSettings({ embedded = false }) {
       {!embedded ? (
       <div className="dashboard-header">
         <div>
-          <p className="eyebrow">Settings</p>
           <h1>Team</h1>
         </div>
         <Link className="button" to="/dashboard">
@@ -204,9 +204,9 @@ function TeamSettings({ embedded = false }) {
       {isLoading ? <p>Loading team...</p> : null}
 
       {!isLoading && canManageTeam ? (
-        <>
-          <form className="panel contact-form team-invite-card" onSubmit={submitInvitation}>
-            <h2>Invite member</h2>
+        <SettingsSection>
+          <SettingsCard as="form" className="contact-form team-invite-card" onSubmit={submitInvitation}>
+            <div className="settings-card__header"><div><h2>Invite member</h2><p>Invite a teammate and assign their initial workspace role.</p></div></div>
             <div className="team-invite-card__grid">
               <label>
                 Email
@@ -223,11 +223,11 @@ function TeamSettings({ embedded = false }) {
                 {isSaving ? "Saving..." : "Create Invitation"}
               </button>
             </div>
-          </form>
+          </SettingsCard>
 
-          <section className="panel contacts-panel">
-            <h2>Members</h2>
-            <div className="table-wrap">
+          <SettingsCard className="contacts-panel settings-table-card">
+            <div className="settings-card__header"><div><h2>Members</h2><p>Active workspace members and role assignments.</p></div><span className="pill">{members.length} total</span></div>
+            <SettingsTableWrapper>
               <table className="contacts-table">
                 <thead>
                   <tr>
@@ -243,7 +243,7 @@ function TeamSettings({ embedded = false }) {
                     <tr key={member.id}>
                       <td>{member.email}</td>
                       <td>{member.role}</td>
-                      <td>{member.status}</td>
+                      <td><span className={`pill pill--${member.status}`}>{member.status}</span></td>
                       <td>{formatDate(member.joined_at)}</td>
                       <td>
                         <div className="row-actions">
@@ -272,14 +272,14 @@ function TeamSettings({ embedded = false }) {
                   ))}
                 </tbody>
               </table>
-            </div>
-          </section>
+            </SettingsTableWrapper>
+          </SettingsCard>
 
-          <section className="panel contacts-panel team-invitations-panel">
-            <h2>Invitations</h2>
+          <SettingsCard className="contacts-panel team-invitations-panel settings-table-card">
+            <div className="settings-card__header"><div><h2>Pending invitations</h2><p>Track and manage invitations that have been issued.</p></div><span className="pill">{invitations.length} total</span></div>
             {invitations.length === 0 ? <p>No invitations yet.</p> : null}
             {invitations.length > 0 ? (
-              <div className="table-wrap team-table-scroll">
+              <SettingsTableWrapper className="team-table-scroll">
                 <table className="contacts-table team-invitations-table">
                   <thead>
                     <tr>
@@ -331,10 +331,10 @@ function TeamSettings({ embedded = false }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </SettingsTableWrapper>
             ) : null}
-          </section>
-        </>
+          </SettingsCard>
+        </SettingsSection>
       ) : null}
     </section>
   );

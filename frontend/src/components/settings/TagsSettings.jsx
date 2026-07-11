@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
  * Keeps tag CRUD local to this feature panel while using shared support APIs.
  */
 import { createTag, deleteTag, getTags, updateTag } from "../../services/supportService.js";
+import { SettingsCard, SettingsSection, SettingsTableWrapper } from "./SettingsLayout.jsx";
 
 const emptyTag = { name: "", color: "#128c7e" };
 
@@ -82,15 +83,15 @@ function TagsSettings({ embedded = false }) {
       {!embedded ? (
       <div className="dashboard-header">
         <div>
-          <p className="eyebrow">Settings</p>
           <h1>Tags</h1>
         </div>
         <Link className="button" to="/dashboard">Dashboard</Link>
       </div>
       ) : null}
 
-      <form className="panel settings-form tag-editor-card" onSubmit={handleSubmit}>
-        <h2>{editingTagId ? "Edit tag" : "Create tag"}</h2>
+      <SettingsSection>
+      <SettingsCard as="form" className="settings-form tag-editor-card" onSubmit={handleSubmit}>
+        <div className="settings-card__header"><div><h2>{editingTagId ? "Edit tag" : "Create tag"}</h2><p>Create reusable labels for contacts and conversations.</p></div></div>
         <div className="tag-editor-card__grid">
           <label>
             Name
@@ -101,9 +102,9 @@ function TagsSettings({ embedded = false }) {
             <span className="tag-color-control">
               <span className="tag-color-swatch" style={{ background: formData.color }} />
               <input aria-label="Tag color" name="color" onChange={updateField} type="color" value={formData.color} />
-              <code>{formData.color}</code>
             </span>
           </label>
+          <label>Hex code<input aria-label="Tag hex code" name="color" onChange={updateField} type="text" value={formData.color} /></label>
           <button className="button button--primary" type="submit">{editingTagId ? "Update Tag" : "Create Tag"}</button>
         </div>
         {message ? <p className="form-success">{message}</p> : null}
@@ -113,12 +114,12 @@ function TagsSettings({ embedded = false }) {
           <button className="button" onClick={resetForm} type="button">Cancel</button>
         </div>
         ) : null}
-      </form>
+      </SettingsCard>
 
-      <div className="panel contacts-panel tags-list-panel">
-        <h2>Tags</h2>
+      <SettingsCard className="contacts-panel tags-list-panel settings-table-card">
+        <div className="settings-card__header"><div><h2>Tags</h2><p>Manage the labels available across the workspace.</p></div><span className="pill">{tags.length} total</span></div>
         {tags.length === 0 ? <p>No tags yet.</p> : null}
-        <div className="table-wrap tags-table-scroll">
+        <SettingsTableWrapper className="tags-table-scroll">
           <table className="contacts-table tags-table">
             <thead>
               <tr>
@@ -151,8 +152,9 @@ function TagsSettings({ embedded = false }) {
               ))}
             </tbody>
           </table>
-        </div>
-      </div>
+        </SettingsTableWrapper>
+      </SettingsCard>
+      </SettingsSection>
     </section>
   );
 }

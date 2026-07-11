@@ -2,6 +2,7 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework import serializers
 from django.http import HttpResponse
 
 from organizations.models import OrganizationMember
@@ -10,6 +11,9 @@ from organizations.permissions import can_manage_settings, get_current_membershi
 from .models import WhatsAppBusinessConfig
 from .serializers import WhatsAppBusinessConfigSerializer
 from .webhook import extract_status_events, extract_text_messages, handle_status_event, handle_text_message_event
+from .simulation import simulate_inbound_message
+from conversations.models import Conversation
+from conversations.serializers import MessageSerializer
 
 
 def get_current_organization(user):
@@ -108,3 +112,31 @@ class WhatsAppWebhookView(APIView):
             handle_status_event(event)
 
         return Response({"status": "received"})
+
+
+class SimulateInboundSerializer(serializers.Serializer):
+    conversation_id = serializers.IntegerField(required=False)
+    phone_number = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    text = serializers.CharField(max_length=4096)
+    message_id = serializers.CharField(required=False, allow_blank=True, max_length=255)
+
+    def validate(self, attrs):
+        if not attrs.get("conversation_id") and not str(attrs.get("phone_number", "")).strip():
+            raise serializers.ValidationError("conversation_id or phone_number is required.")
+        return attrs
+
+
+class WhatsAppSimulateInboundView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        membership = get_current_membership(request.user)
+        if not can_manage_settings(membership):
+            return Response({"detail": "Only owners and admins can simulate inbound messages."}, status=403)
+        serializer = SimulateInboundSerializer(data=request.data); serializer.is_valid(raise_exception=True)
+        conversation = None
+        if serializer.validated_data.get("conversation_id"):
+            conversation = Conversation.objects.filter(id=serializer.validated_data["conversation_id"], organization=membership.organization).first()
+            if not conversation: return Response({"detail": "Conversation not found."}, status=404)
+        message, duplicate = simulate_inbound_message(membership.organization, text=serializer.validated_data["text"], conversation=conversation, phone_number=serializer.validated_data.get("phone_number", ""), message_id=serializer.validated_data.get("message_id", ""))
+        return Response({"detail": "Duplicate simulated message ignored." if duplicate else "Inbound message simulated.", "duplicate": duplicate, "message": MessageSerializer(message, context={"request": request}).data}, status=200 if duplicate else 201)

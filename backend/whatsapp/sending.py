@@ -3,12 +3,15 @@ import logging
 import mimetypes
 import os
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 logger = logging.getLogger(__name__)
+_forced_send_mode = ContextVar("forced_whatsapp_send_mode", default=None)
 
 
 class WhatsAppSendError(Exception):
@@ -23,7 +26,16 @@ class WhatsAppSendResult:
 
 
 def get_send_mode():
-    return os.environ.get("WHATSAPP_SEND_MODE", "mock").lower()
+    return _forced_send_mode.get() or os.environ.get("WHATSAPP_SEND_MODE", "mock").lower()
+
+
+@contextmanager
+def force_whatsapp_send_mode(mode):
+    token = _forced_send_mode.set(mode)
+    try:
+        yield
+    finally:
+        _forced_send_mode.reset(token)
 
 
 def get_graph_version():
@@ -347,20 +359,22 @@ def upload_whatsapp_media(config, media_file, mime_type):
     return meta_media_id, response_data
 
 
-def send_whatsapp_media_message(config, to_phone_number, message_type, meta_media_id, caption="", filename=""):
+def send_whatsapp_media_message(config, to_phone_number, message_type, meta_media_id="", caption="", filename="", media_url=""):
     if not to_phone_number:
         raise WhatsAppSendError("Contact phone number is missing.")
     if message_type not in {"image", "document", "audio", "video"}:
         raise WhatsAppSendError("Unsupported media message type.")
-    if not meta_media_id:
-        raise WhatsAppSendError("Meta media ID is required.")
+    if not meta_media_id and not media_url:
+        raise WhatsAppSendError("A Meta media ID or public media URL is required.")
+    if media_url and not media_url.lower().startswith("https://"):
+        raise WhatsAppSendError("Media URL must be a public HTTPS URL.")
 
     if get_send_mode() == "mock":
         external_message_id = f"mock-wamid-{uuid.uuid4()}"
         logger.info(
             "Mock WhatsApp media send succeeded phone_number_id=%s media_id=%s external_message_id=%s",
             getattr(config, "phone_number_id", "mock"),
-            meta_media_id,
+            meta_media_id or media_url,
             external_message_id,
         )
         return WhatsAppSendResult(
@@ -379,7 +393,7 @@ def send_whatsapp_media_message(config, to_phone_number, message_type, meta_medi
     if not config.access_token:
         raise WhatsAppSendError("WhatsApp access token is missing.")
 
-    media_payload = {"id": meta_media_id}
+    media_payload = {"id": meta_media_id} if meta_media_id else {"link": media_url}
     if caption and message_type in {"image", "document", "video"}:
         media_payload["caption"] = caption
     if filename and message_type == "document":
@@ -448,3 +462,19 @@ def send_whatsapp_media_message(config, to_phone_number, message_type, meta_medi
         raw_response=response_data,
         meta_media_id=meta_media_id,
     )
+
+
+def send_image(config, to_phone_number, *, media_id="", file_url="", caption=""):
+    return send_whatsapp_media_message(config, to_phone_number, "image", media_id, caption=caption, media_url=file_url)
+
+
+def send_document(config, to_phone_number, *, media_id="", file_url="", filename="", caption=""):
+    return send_whatsapp_media_message(config, to_phone_number, "document", media_id, caption=caption, filename=filename, media_url=file_url)
+
+
+def send_video(config, to_phone_number, *, media_id="", file_url="", caption=""):
+    return send_whatsapp_media_message(config, to_phone_number, "video", media_id, caption=caption, media_url=file_url)
+
+
+def send_audio(config, to_phone_number, *, media_id="", file_url=""):
+    return send_whatsapp_media_message(config, to_phone_number, "audio", media_id, media_url=file_url)

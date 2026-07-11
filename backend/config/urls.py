@@ -21,6 +21,9 @@ urlpatterns = [
     path("api/whatsapp/", include("whatsapp.urls")),
     path("api/templates/", include("templates.urls")),
     path("api/automations/", include("automations.urls")),
+    path("api/flows/", include("flows.urls")),
+    path("api/pipelines/", include("pipelines.urls")),
+    path("api/broadcasts/", include("broadcasts.urls")),
     path("api/analytics/", include("analytics.urls")),
     path("api/tags/", include("support.urls")),
 ]

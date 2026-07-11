@@ -6,6 +6,8 @@ from contacts.models import Contact
 from conversations.models import Conversation, Message
 from organizations.models import Organization
 from support.models import Tag
+from pipelines.models import Deal
+from broadcasts.models import BroadcastCampaign
 
 from .services import run_automations
 
@@ -41,12 +43,16 @@ def hydrate_context(organization, context):
         "tag_name": context.get("tag_name", ""),
         "previous_status": context.get("previous_status", ""),
         "conversation_status": context.get("conversation_status", ""),
+        "previous_stage": context.get("previous_stage", ""),
+        "deal_stage": context.get("deal_stage", ""),
     }
 
     contact_id = context.get("contact_id")
     conversation_id = context.get("conversation_id")
     message_id = context.get("message_id")
     tag_id = context.get("tag_id")
+    deal_id = context.get("deal_id")
+    broadcast_id = context.get("broadcast_id")
 
     if contact_id:
         hydrated["contact"] = Contact.objects.filter(id=contact_id, organization=organization).first()
@@ -56,6 +62,10 @@ def hydrate_context(organization, context):
         hydrated["message"] = Message.objects.filter(id=message_id, organization=organization).first()
     if tag_id:
         hydrated["tag"] = Tag.objects.filter(id=tag_id, organization=organization).first()
+    if deal_id:
+        hydrated["deal"] = Deal.objects.filter(id=deal_id, organization=organization).first()
+    if broadcast_id:
+        hydrated["broadcast"] = BroadcastCampaign.objects.filter(id=broadcast_id, organization=organization).first()
 
     if hydrated.get("contact") is None and hydrated.get("conversation") is not None:
         hydrated["contact"] = hydrated["conversation"].contact
@@ -63,5 +73,7 @@ def hydrate_context(organization, context):
         hydrated["conversation"] = hydrated["message"].conversation
     if hydrated.get("contact") is None and hydrated.get("message") is not None:
         hydrated["contact"] = hydrated["message"].conversation.contact
+    if hydrated.get("contact") is None and hydrated.get("deal") is not None:
+        hydrated["contact"] = hydrated["deal"].contact
 
     return hydrated

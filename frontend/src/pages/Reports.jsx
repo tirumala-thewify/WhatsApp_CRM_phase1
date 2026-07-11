@@ -88,7 +88,6 @@ function Reports() {
     <section className="dashboard-page">
       <div className="dashboard-header">
         <div>
-          <p className="eyebrow">Reports</p>
           <h1>Analytics</h1>
         </div>
         <Link className="button" to="/dashboard">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Pencil, Send, Trash2 } from "lucide-react";
 
 /**
  * Templates Settings Panel
@@ -17,6 +18,7 @@ import {
 } from "../../services/templateService.js";
 import { getContacts } from "../../services/contactService.js";
 import { clearTokens } from "../../services/tokenStorage.js";
+import { SettingsCard, SettingsGrid, SettingsSection, SettingsTableWrapper } from "./SettingsLayout.jsx";
 
 const emptyTemplate = {
   name: "",
@@ -222,7 +224,6 @@ function Templates({ embedded = false }) {
       {!embedded ? (
       <div className="dashboard-header">
         <div>
-          <p className="eyebrow">WhatsApp</p>
           <h1>Templates</h1>
         </div>
         <Link className="button" to="/dashboard">
@@ -231,9 +232,12 @@ function Templates({ embedded = false }) {
       </div>
       ) : null}
 
-      <form className="panel contact-form" onSubmit={handleSubmit}>
-        <h2>{editingTemplateId ? "Edit template" : "Create template"}</h2>
+      <SettingsSection>
+      <SettingsGrid className="settings-grid--sidebar settings-template-editor">
+      <SettingsCard as="form" className="contact-form settings-template-form settings-card--primary" onSubmit={handleSubmit}>
+        <div className="settings-card__header"><div><h2>{editingTemplateId ? "Edit template" : "Create template"}</h2><p>Define the template basics, message content, and Meta identifiers.</p></div></div>
 
+        <div className="settings-form-group"><h3>Template basics</h3>
         <div className="form-grid">
           <label>
             Name
@@ -276,7 +280,9 @@ function Templates({ embedded = false }) {
             <input name="header_text" onChange={updateFormField} type="text" value={formData.header_text} />
           </label>
         </div>
+        </div>
 
+        <div className="settings-form-group"><h3>Message content</h3>
         <label>
           Body Text
           <textarea name="body_text" onChange={updateFormField} required rows="4" value={formData.body_text} />
@@ -292,11 +298,12 @@ function Templates({ embedded = false }) {
             <input name="meta_template_id" onChange={updateFormField} type="text" value={formData.meta_template_id} />
           </label>
         </div>
+        </div>
 
         {message ? <p className="form-success">{message}</p> : null}
         {error ? <p className="form-error">{error}</p> : null}
 
-        <div className="actions">
+        <div className="actions settings-actions">
           <button className="button button--primary" disabled={isSaving} type="submit">
             {isSaving ? "Saving..." : editingTemplateId ? "Update Template" : "Create Template"}
           </button>
@@ -306,39 +313,65 @@ function Templates({ embedded = false }) {
             </button>
           ) : null}
         </div>
-      </form>
+      </SettingsCard>
 
-      <div className="panel contacts-panel">
+      <SettingsCard className="settings-template-preview">
+        <div className="settings-card__header"><div><h2>Message preview</h2><p>Preview of the content customers will receive.</p></div></div>
+        <div className="template-preview-message">
+          {formData.header_type !== "none" && formData.header_text ? <strong>{formData.header_text}</strong> : null}
+          <p>{formData.body_text || "Your template body will appear here."}</p>
+          {formData.footer_text ? <small>{formData.footer_text}</small> : null}
+        </div>
+        <div className="settings-help-list"><span>Language: {formData.language}</span><span>Category: {formData.category}</span><span>Status: {formData.status}</span></div>
+      </SettingsCard>
+      </SettingsGrid>
+
+      <SettingsCard className="contacts-panel settings-table-card">
         <form className="send-template-form" onSubmit={handleSendTemplate}>
-          <h2>Send approved template</h2>
-          <select name="templateId" onChange={updateSendField} required value={sendData.templateId}>
-            <option value="">Choose template</option>
-            {templates
-              .filter((template) => template.status === "approved")
-              .map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name} ({template.language})
-                </option>
-              ))}
-          </select>
-          <select name="contactId" onChange={updateSendField} required value={sendData.contactId}>
-            <option value="">Choose contact</option>
-            {contacts.map((contact) => (
-              <option key={contact.id} value={contact.id}>
-                {contact.full_name || contact.phone_number}
-              </option>
-            ))}
-          </select>
-          <input
-            name="parameters"
-            onChange={updateSendField}
-            placeholder="Parameters, comma separated"
-            type="text"
-            value={sendData.parameters}
-          />
-          <button className="button button--primary" disabled={isSaving} type="submit">
-            Send Template
-          </button>
+          <div className="send-template-form__header">
+            <h2>Send approved template</h2>
+            <p>Select an approved template, choose a contact, and provide optional comma-separated parameters.</p>
+          </div>
+          <div className="send-template-form__grid">
+            <label>
+              Template
+              <select name="templateId" onChange={updateSendField} required value={sendData.templateId}>
+                <option value="">Choose template</option>
+                {templates
+                  .filter((template) => template.status === "approved")
+                  .map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.name} ({template.language})
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Contact
+              <select name="contactId" onChange={updateSendField} required value={sendData.contactId}>
+                <option value="">Choose contact</option>
+                {contacts.map((contact) => (
+                  <option key={contact.id} value={contact.id}>
+                    {contact.full_name || contact.phone_number}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Parameters
+              <input
+                name="parameters"
+                onChange={updateSendField}
+                placeholder="Parameters, comma separated"
+                type="text"
+                value={sendData.parameters}
+              />
+            </label>
+            <button className="button button--primary send-template-form__button" disabled={isSaving} type="submit">
+              <Send size={16} aria-hidden="true" />
+              Send Template
+            </button>
+          </div>
         </form>
 
         <div className="filters">
@@ -378,7 +411,7 @@ function Templates({ embedded = false }) {
         {!isLoading && templates.length === 0 ? <p>No templates found.</p> : null}
 
         {!isLoading && templates.length > 0 ? (
-          <div className="table-wrap templates-table-scroll">
+          <SettingsTableWrapper className="templates-table-scroll">
             <table className="contacts-table templates-table">
               <thead>
                 <tr>
@@ -407,14 +440,17 @@ function Templates({ embedded = false }) {
                     <td>
                       <div className="row-actions templates-table__actions">
                         <button className="button button--small" onClick={() => startEdit(template)} type="button">
+                          <Pencil size={14} aria-hidden="true" />
                           Edit
                         </button>
                         {template.status === "approved" ? (
                           <button className="button button--small" onClick={() => startSend(template)} type="button">
+                            <Send size={14} aria-hidden="true" />
                             Send
                           </button>
                         ) : null}
                         <button className="button button--small" onClick={() => handleDelete(template)} type="button">
+                          <Trash2 size={14} aria-hidden="true" />
                           Delete
                         </button>
                       </div>
@@ -423,9 +459,10 @@ function Templates({ embedded = false }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </SettingsTableWrapper>
         ) : null}
-      </div>
+      </SettingsCard>
+      </SettingsSection>
     </section>
   );
 }

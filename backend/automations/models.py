@@ -10,6 +10,9 @@ class AutomationRule(models.Model):
     TRIGGER_CONTACT_CREATED = "contact_created"
     TRIGGER_TAG_ADDED = "tag_added"
     TRIGGER_CONVERSATION_STATUS_CHANGED = "conversation_status_changed"
+    TRIGGER_DEAL_CREATED = "deal_created"
+    TRIGGER_DEAL_STAGE_CHANGED = "deal_stage_changed"
+    TRIGGER_BROADCAST_COMPLETED = "broadcast_completed"
 
     TRIGGER_CHOICES = [
         (TRIGGER_INBOUND_MESSAGE_RECEIVED, "Inbound message received"),
@@ -17,12 +20,24 @@ class AutomationRule(models.Model):
         (TRIGGER_CONTACT_CREATED, "Contact created"),
         (TRIGGER_TAG_ADDED, "Tag added"),
         (TRIGGER_CONVERSATION_STATUS_CHANGED, "Conversation status changed"),
+        (TRIGGER_DEAL_CREATED, "Deal created"),
+        (TRIGGER_DEAL_STAGE_CHANGED, "Deal stage changed"),
+        (TRIGGER_BROADCAST_COMPLETED, "Broadcast completed"),
+    ]
+
+    CONDITION_LOGIC_AND = "and"
+    CONDITION_LOGIC_OR = "or"
+
+    CONDITION_LOGIC_CHOICES = [
+        (CONDITION_LOGIC_AND, "AND"),
+        (CONDITION_LOGIC_OR, "OR"),
     ]
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="automation_rules")
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
     trigger_type = models.CharField(max_length=60, choices=TRIGGER_CHOICES, db_index=True)
+    condition_logic = models.CharField(max_length=10, choices=CONDITION_LOGIC_CHOICES, default=CONDITION_LOGIC_AND)
     conditions_json = models.JSONField(default=list, blank=True)
     actions_json = models.JSONField(default=list, blank=True)
     is_active = models.BooleanField(default=True, db_index=True)
@@ -44,6 +59,24 @@ class AutomationRule(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class AutomationMedia(models.Model):
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="automation_media")
+    file = models.FileField(upload_to="automation-media/%Y/%m/%d/")
+    filename = models.CharField(max_length=255)
+    mime_type = models.CharField(max_length=150)
+    media_type = models.CharField(max_length=20)
+    size = models.PositiveBigIntegerField(default=0)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["organization", "media_type"])]
+
+    def __str__(self):
+        return self.filename
 
 
 class AutomationLog(models.Model):
@@ -69,6 +102,9 @@ class AutomationLog(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, db_index=True)
     message = models.TextField(blank=True)
     context_json = models.JSONField(default=dict, blank=True)
+    matched_conditions_json = models.JSONField(default=list, blank=True)
+    actions_executed_json = models.JSONField(default=list, blank=True)
+    error_message = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

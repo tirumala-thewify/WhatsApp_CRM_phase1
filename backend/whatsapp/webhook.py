@@ -9,6 +9,8 @@ from conversations.models import Conversation, Message
 from realtime.utils import broadcast_inbox_event
 from automations.models import AutomationRule
 from automations.services import run_automations_on_commit
+from pipelines.services import create_lead_deal_for_contact
+from broadcasts.services import update_recipient_from_webhook
 
 from .models import WhatsAppBusinessConfig
 
@@ -179,6 +181,7 @@ def handle_text_message_event(event):
         conversation.save(update_fields=["last_message_at", "updated_at"])
 
         if created:
+            create_lead_deal_for_contact(contact, organization, source="whatsapp")
             run_automations_on_commit(
                 AutomationRule.TRIGGER_CONTACT_CREATED,
                 organization,
@@ -190,16 +193,8 @@ def handle_text_message_event(event):
                 organization,
                 {"contact": contact, "conversation": conversation},
             )
-        run_automations_on_commit(
-            AutomationRule.TRIGGER_INBOUND_MESSAGE_RECEIVED,
-            organization,
-            {
-                "contact": contact,
-                "conversation": conversation,
-                "message": message,
-                "message_text": text,
-            },
-        )
+        from .dispatching import dispatch_inbound_consumers
+        transaction.on_commit(lambda: dispatch_inbound_consumers(organization, contact, conversation, message), robust=True)
 
     broadcast_inbox_event(
         organization.id,
@@ -286,6 +281,18 @@ def handle_status_event(event):
         )
 
     message.save(update_fields=sorted(set(update_fields)))
+    error_message = ""
+    if status_value == Message.DELIVERY_FAILED:
+        error_message = "; ".join(
+            filter(
+                None,
+                [
+                    error.get("message") or error.get("title")
+                    for error in event.get("errors", [])
+                ],
+            )
+        )
+    update_recipient_from_webhook(message_id, status_value, event_time=event_time, error_message=error_message)
     broadcast_inbox_event(
         config.organization_id,
         "message.status_updated",

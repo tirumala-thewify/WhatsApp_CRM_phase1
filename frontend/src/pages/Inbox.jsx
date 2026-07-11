@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
+import { FileText, Image, Send } from "lucide-react";
 
 import {
   createMessage,
@@ -68,6 +69,7 @@ function Inbox() {
   const [approvedTemplates, setApprovedTemplates] = useState([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [templateParameters, setTemplateParameters] = useState("");
+  const [activeComposerPanel, setActiveComposerPanel] = useState("");
   const [tags, setTags] = useState([]);
   const [members, setMembers] = useState([]);
   const [contactNotes, setContactNotes] = useState([]);
@@ -82,6 +84,8 @@ function Inbox() {
   const [liveStatus, setLiveStatus] = useState("disconnected");
   const selectedConversationRef = useRef(null);
   const filtersRef = useRef(filters);
+  const isLiveConnected = liveStatus === "connected";
+  const liveStatusLabel = isLiveConnected ? "Live connection active" : "Live connection disconnected";
 
   useEffect(() => {
     const requestedConversationId = Number(searchParams.get("conversation") || "");
@@ -167,8 +171,11 @@ function Inbox() {
       setConversations(data);
 
       const preferredId = Number(preferredConversationId || 0);
+      const shouldAutoSelect = window.innerWidth > 820 || preferredId > 0;
       const nextSelected =
-        data.find((conversation) => Number(conversation.id) === preferredId) || data[0] || null;
+        data.find((conversation) => Number(conversation.id) === preferredId) ||
+        (shouldAutoSelect ? data[0] : null) ||
+        null;
       setSelectedConversation(nextSelected);
 
       if (nextSelected) {
@@ -219,6 +226,14 @@ function Inbox() {
     setSelectedConversation(conversation);
     await loadMessages(conversation.id);
     await loadSidebarData(conversation);
+  }
+
+  function returnToConversationList() {
+    setSearchParams({});
+    setSelectedConversation(null);
+    setMessages([]);
+    setContactNotes([]);
+    setConversationNotes([]);
   }
 
   async function loadSidebarData(conversation) {
@@ -359,6 +374,7 @@ function Inbox() {
       notify("success", "Template sent", "Your approved template was sent.");
       setSelectedTemplateId("");
       setTemplateParameters("");
+      setActiveComposerPanel("");
       await loadConversations(filters, selectedConversation.id);
     } catch (requestError) {
       const detail = requestError.response?.data?.detail;
@@ -403,6 +419,7 @@ function Inbox() {
       setMediaFile(null);
       setMediaCaption("");
       setMediaProgress(0);
+      setActiveComposerPanel("");
       event.target.reset();
       await loadConversations(filters, selectedConversation.id);
     } catch (requestError) {
@@ -419,23 +436,24 @@ function Inbox() {
 
   return (
     <section className="inbox-page">
-      <header className="dashboard-header">
-        <div>
-          <p className="eyebrow">CRM Inbox</p>
+      <header className="dashboard-header inbox-page-header">
+        <div className="inbox-title-group">
           <h1>Inbox</h1>
+          <span
+            aria-label={liveStatusLabel}
+            className={isLiveConnected ? "inbox-status-dot inbox-status-dot--connected" : "inbox-status-dot"}
+            role="status"
+            title={liveStatusLabel}
+          />
         </div>
         <Link className="button" to="/dashboard">
           Dashboard
         </Link>
       </header>
 
-      <div className={`live-indicator live-indicator--${liveStatus}`}>
-        Live: {liveStatus}
-      </div>
-
       {error ? <p className="form-error">{error}</p> : null}
 
-      <div className="inbox-layout">
+      <div className={selectedConversation ? "inbox-layout inbox-layout--has-selection" : "inbox-layout"}>
         <aside className="inbox-sidebar">
           <div className="filters">
             <input
@@ -473,12 +491,8 @@ function Inbox() {
                 type="button"
               >
                 <span className="conversation-item__title">
-                  {conversation.contact_name || conversation.contact_phone}
+                  {conversation.contact_name?.trim() || conversation.contact_phone || "Unknown contact"}
                 </span>
-                <span>{conversation.contact_phone}</span>
-                <span>{conversation.last_message_preview || "No messages yet"}</span>
-                <span>{formatTime(conversation.last_message_at || conversation.created_at)}</span>
-                <span className="pill">{conversation.status}</span>
               </button>
             ))}
           </div>
@@ -488,6 +502,9 @@ function Inbox() {
           {selectedConversation ? (
             <>
               <div className="message-header">
+                <button className="button button--small inbox-back-button" onClick={returnToConversationList} type="button">
+                  Back
+                </button>
                 <div>
                   <h2>{selectedConversation.contact_name || selectedConversation.contact_phone}</h2>
                   <p>{selectedConversation.contact_phone}</p>
@@ -527,65 +544,96 @@ function Inbox() {
                 ))}
               </div>
 
-              <form className="composer" onSubmit={sendMessage}>
-                <input
-                  aria-label="Message text"
-                  onChange={(event) => setComposerText(event.target.value)}
-                  placeholder="Write a WhatsApp text message"
-                  type="text"
-                  value={composerText}
-                />
-                <button className="button button--primary" disabled={isSending} type="submit">
-                  {isSending ? "Sending..." : "Send"}
-                </button>
-              </form>
-              <div className="composer composer--template">
-                <select
-                  aria-label="Approved template"
-                  onChange={(event) => setSelectedTemplateId(event.target.value)}
-                  value={selectedTemplateId}
-                >
-                  <option value="">Choose approved template</option>
-                  {approvedTemplates.map((template) => (
-                    <option key={template.id} value={template.id}>
-                      {template.name} ({template.language})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  aria-label="Template parameters"
-                  onChange={(event) => setTemplateParameters(event.target.value)}
-                  placeholder="Parameters, comma separated"
-                  type="text"
-                  value={templateParameters}
-                />
-                <button className="button" disabled={isSending || !selectedTemplateId} onClick={sendSelectedTemplate} type="button">
-                  Send Template
-                </button>
+              <div className="composer-dock">
+                {activeComposerPanel === "template" ? (
+                  <div className="composer-panel composer-panel--template">
+                    <select
+                      aria-label="Approved template"
+                      onChange={(event) => setSelectedTemplateId(event.target.value)}
+                      value={selectedTemplateId}
+                    >
+                      <option value="">Choose approved template</option>
+                      {approvedTemplates.map((template) => (
+                        <option key={template.id} value={template.id}>
+                          {template.name} ({template.language})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label="Template parameters"
+                      onChange={(event) => setTemplateParameters(event.target.value)}
+                      placeholder="Parameters, comma separated"
+                      type="text"
+                      value={templateParameters}
+                    />
+                    <button className="button" disabled={isSending || !selectedTemplateId} onClick={sendSelectedTemplate} type="button">
+                      <Send size={16} aria-hidden="true" />
+                      Send Template
+                    </button>
+                  </div>
+                ) : null}
+
+                {activeComposerPanel === "media" ? (
+                  <form className="composer-panel composer-panel--media" onSubmit={sendMediaMessage}>
+                    <input aria-label="Media file" onChange={chooseMediaFile} type="file" />
+                    <select
+                      aria-label="Media type"
+                      onChange={(event) => setMediaMessageType(event.target.value)}
+                      value={mediaMessageType}
+                    >
+                      <option value="image">Image</option>
+                      <option value="document">Document</option>
+                      <option value="audio">Audio</option>
+                      <option value="video">Video</option>
+                    </select>
+                    <input
+                      aria-label="Media caption"
+                      onChange={(event) => setMediaCaption(event.target.value)}
+                      placeholder="Caption, optional"
+                      type="text"
+                      value={mediaCaption}
+                    />
+                    <button className="button" disabled={isSending || !mediaFile} type="submit">
+                      <Send size={16} aria-hidden="true" />
+                      {isSending && mediaFile ? `Uploading ${mediaProgress || 0}%` : "Send Media"}
+                    </button>
+                  </form>
+                ) : null}
+
+                <form className="composer" onSubmit={sendMessage}>
+                  <div className="composer-tools">
+                    <button
+                      aria-pressed={activeComposerPanel === "template"}
+                      className="icon-button composer-tool"
+                      onClick={() => setActiveComposerPanel((current) => (current === "template" ? "" : "template"))}
+                      type="button"
+                    >
+                      <FileText size={14} aria-hidden="true" />
+                      Template
+                    </button>
+                    <button
+                      aria-pressed={activeComposerPanel === "media"}
+                      className="icon-button composer-tool"
+                      onClick={() => setActiveComposerPanel((current) => (current === "media" ? "" : "media"))}
+                      type="button"
+                    >
+                      <Image size={14} aria-hidden="true" />
+                      Media
+                    </button>
+                  </div>
+                  <input
+                    aria-label="Message text"
+                    onChange={(event) => setComposerText(event.target.value)}
+                    placeholder="Write a WhatsApp text message"
+                    type="text"
+                    value={composerText}
+                  />
+                  <button className="button button--primary" disabled={isSending} type="submit">
+                    <Send size={16} aria-hidden="true" />
+                    {isSending ? "Sending..." : "Send"}
+                  </button>
+                </form>
               </div>
-              <form className="media-composer" onSubmit={sendMediaMessage}>
-                <input aria-label="Media file" onChange={chooseMediaFile} type="file" />
-                <select
-                  aria-label="Media type"
-                  onChange={(event) => setMediaMessageType(event.target.value)}
-                  value={mediaMessageType}
-                >
-                  <option value="image">Image</option>
-                  <option value="document">Document</option>
-                  <option value="audio">Audio</option>
-                  <option value="video">Video</option>
-                </select>
-                <input
-                  aria-label="Media caption"
-                  onChange={(event) => setMediaCaption(event.target.value)}
-                  placeholder="Caption, optional"
-                  type="text"
-                  value={mediaCaption}
-                />
-                <button className="button" disabled={isSending || !mediaFile} type="submit">
-                  {isSending && mediaFile ? `Uploading ${mediaProgress || 0}%` : "Send Media"}
-                </button>
-              </form>
             </>
           ) : (
             <div className="empty-state">Select a conversation to view messages.</div>
