@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "automations",
     "flows",
     "pipelines",
+    "leads",
     "broadcasts",
     "analytics",
     "realtime",

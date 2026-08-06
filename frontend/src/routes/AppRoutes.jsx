@@ -13,6 +13,7 @@ import InviteAccept from "../pages/InviteAccept.jsx";
 import MainLayout from "../layouts/MainLayout.jsx";
 import Dashboard from "../pages/Dashboard.jsx";
 import Login from "../pages/Login.jsx";
+import Leads from "../pages/Leads.jsx";
 import Pipelines from "../pages/Pipelines.jsx";
 import Register from "../pages/Register.jsx";
 import Reports from "../pages/Reports.jsx";
@@ -30,6 +31,7 @@ function AppRoutes() {
           <Route element={<AppFrame />}>
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="contacts" element={<Contacts />} />
+            <Route path="leads" element={<Leads />} />
             <Route path="inbox" element={<Inbox />} />
             <Route path="pipelines" element={<Pipelines />} />
             <Route path="broadcasts" element={<Broadcasts />} />

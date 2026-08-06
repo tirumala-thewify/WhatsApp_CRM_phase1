@@ -4856,3 +4856,20 @@ body {
     max-width: 112px;
   }
 }
+/* Lead management */
+.leads-filters { display:grid; grid-template-columns:minmax(220px,2fr) repeat(4,minmax(130px,1fr)) auto; gap:12px; align-items:center; margin-bottom:18px; }
+.leads-filters input,.leads-filters select { width:100%; }
+.table-wrap { overflow-x:auto; padding:0; }
+.data-table { width:100%; border-collapse:collapse; min-width:1050px; }
+.data-table th,.data-table td { padding:13px 14px; border-bottom:1px solid var(--border-color, #e5e7eb); text-align:left; vertical-align:middle; }
+.data-table tbody tr { cursor:pointer; }
+.data-table tbody tr:hover { background:rgba(15,118,110,.04); }
+.data-table td:first-child small,.service-row small { display:block; color:var(--muted-color, #64748b); margin-top:3px; }
+.service-list { display:grid; gap:10px; margin:18px 0; max-height:330px; overflow:auto; }
+.service-row { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:12px; border:1px solid var(--border-color, #e5e7eb); border-radius:10px; }
+.service-form { border-top:1px solid var(--border-color, #e5e7eb); padding-top:16px; }
+.checkbox-row { display:flex!important; flex-direction:row!important; align-items:center; gap:8px; }
+.checkbox-row input { width:auto!important; }
+.lead-notes { white-space:pre-wrap; padding:12px; background:rgba(15,23,42,.04); border-radius:8px; }
+@media (max-width:1100px) { .leads-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:640px) { .leads-filters { grid-template-columns:1fr; } .service-row { align-items:flex-start; flex-direction:column; } }

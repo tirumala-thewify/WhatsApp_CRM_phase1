@@ -26,6 +26,7 @@ urlpatterns = [
     path("api/media/upload/", MediaUploadView.as_view(), name="media-upload"),
     path("api/flows/", include("flows.urls")),
     path("api/pipelines/", include("pipelines.urls")),
+    path("api/leads/", include("leads.urls")),
     path("api/broadcasts/", include("broadcasts.urls")),
     path("api/analytics/", include("analytics.urls")),
     path("api/tags/", include("support.urls")),
