@@ -27,3 +27,56 @@
     padding: 16px 12px 32px;
   }
 }
+
+/* Team-only sizing prevents long email addresses from entering adjacent cells. */
+.settings-page .team-members-table {
+  min-width: 900px;
+}
+
+.settings-page .team-invitations-table {
+  min-width: 1080px;
+}
+
+.settings-page .team-column--role,
+.settings-page .team-column--status {
+  width: 120px;
+}
+
+.settings-page .team-column--date {
+  width: 190px;
+}
+
+.settings-page .team-column--member-actions {
+  width: 240px;
+}
+
+.settings-page .team-column--link {
+  width: 210px;
+}
+
+.settings-page .team-column--invitation-actions {
+  width: 120px;
+}
+
+.settings-page .team-email-cell {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.settings-page .team-email-cell > span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-page .team-members-table .row-actions,
+.settings-page .team-invitations-table .invitation-link-cell {
+  min-width: max-content;
+}
+
+.settings-page .team-members-table .row-actions > *,
+.settings-page .team-invitations-table .invitation-link-cell > * {
+  flex: 0 0 auto;
+}

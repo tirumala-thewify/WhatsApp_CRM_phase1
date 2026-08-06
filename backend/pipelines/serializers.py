@@ -1,13 +1,35 @@
 from rest_framework import serializers
 
 from contacts.models import Contact
+from whatsapp.sending import WhatsAppSendError, normalize_phone_number
 
 from .models import Deal
+
+
+class NewLeadSerializer(serializers.Serializer):
+    customer_name = serializers.CharField(max_length=255, trim_whitespace=True)
+    phone_number = serializers.CharField(max_length=50, trim_whitespace=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    company = serializers.CharField(max_length=255, required=False, allow_blank=True, trim_whitespace=True)
+    notes = serializers.CharField(required=False, allow_blank=True, trim_whitespace=True)
+    source = serializers.ChoiceField(choices=Contact.SOURCE_CHOICES, required=False, default=Contact.SOURCE_MANUAL)
+
+    def validate_customer_name(self, value):
+        if not value:
+            raise serializers.ValidationError("Customer name is required.")
+        return value
+
+    def validate_phone_number(self, value):
+        try:
+            return normalize_phone_number(value)
+        except WhatsAppSendError as error:
+            raise serializers.ValidationError("Phone number is invalid.") from error
 
 
 class DealSerializer(serializers.ModelSerializer):
     contact_name = serializers.SerializerMethodField()
     contact_phone_number = serializers.SerializerMethodField()
+    new_lead = NewLeadSerializer(write_only=True, required=False)
 
     class Meta:
         model = Deal
@@ -17,6 +39,7 @@ class DealSerializer(serializers.ModelSerializer):
             "contact",
             "contact_name",
             "contact_phone_number",
+            "new_lead",
             "title",
             "value",
             "stage",
@@ -55,7 +78,19 @@ class DealSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         organization = self.context["organization"]
-        contact = attrs.get("contact", getattr(self.instance, "contact", None))
+        new_lead = attrs.get("new_lead")
+        if new_lead is not None and attrs.get("contact") is not None:
+            raise serializers.ValidationError("Choose either an existing contact or a new lead.")
+        if self.instance is not None and new_lead is not None:
+            raise serializers.ValidationError({"new_lead": "New lead details are only accepted when creating a deal."})
+
+        if new_lead is not None:
+            contact = Contact.objects.filter(
+                organization=organization,
+                phone_number=new_lead["phone_number"],
+            ).first()
+        else:
+            contact = attrs.get("contact", getattr(self.instance, "contact", None))
         status = attrs.get("status", getattr(self.instance, "status", Deal.STATUS_OPEN))
 
         if contact is not None and status == Deal.STATUS_OPEN:
@@ -74,6 +109,21 @@ class DealSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        new_lead = validated_data.pop("new_lead", None)
+        if new_lead is not None:
+            contact, _ = Contact.objects.get_or_create(
+                organization=self.context["organization"],
+                phone_number=new_lead["phone_number"],
+                defaults={
+                    "full_name": new_lead["customer_name"],
+                    "email": new_lead.get("email", ""),
+                    "company_name": new_lead.get("company", ""),
+                    "notes": new_lead.get("notes", ""),
+                    "source": new_lead.get("source", Contact.SOURCE_MANUAL),
+                    "created_by": self.context.get("request_user"),
+                },
+            )
+            validated_data["contact"] = contact
         self.apply_stage_status_defaults(validated_data)
         return super().create(validated_data)
 

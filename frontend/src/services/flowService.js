@@ -9,3 +9,9 @@ export async function getFlowRuns() { return (await apiClient.get("/flows/runs/"
 export async function getFlowLogs(runId) { return (await apiClient.get("/flows/logs/", { params: { run: runId } })).data; }
 export async function cancelFlowRun(id) { return (await apiClient.post(`/flows/runs/${id}/cancel/`)).data; }
 export async function restartFlowRun(id) { return (await apiClient.post(`/flows/runs/${id}/restart/`)).data; }
+export async function getMedia() { return (await apiClient.get("/media/")).data; }
+export async function uploadMedia(file) {
+  const data = new FormData();
+  data.append("file", file);
+  return (await apiClient.post("/media/upload/", data)).data;
+}

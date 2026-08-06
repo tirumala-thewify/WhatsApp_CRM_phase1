@@ -19,12 +19,16 @@ class Contact(models.Model):
     SOURCE_WHATSAPP = "whatsapp"
     SOURCE_IMPORT = "import"
     SOURCE_WEBSITE = "website"
+    SOURCE_REFERRAL = "referral"
+    SOURCE_WALK_IN = "walk_in"
 
     SOURCE_CHOICES = [
         (SOURCE_MANUAL, "Manual"),
         (SOURCE_WHATSAPP, "WhatsApp"),
         (SOURCE_IMPORT, "Import"),
         (SOURCE_WEBSITE, "Website"),
+        (SOURCE_REFERRAL, "Referral"),
+        (SOURCE_WALK_IN, "Walk-in"),
     ]
 
     organization = models.ForeignKey(

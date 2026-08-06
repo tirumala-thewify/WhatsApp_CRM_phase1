@@ -1,3 +1,5 @@
+import re
+
 from rest_framework import serializers
 
 from contacts.models import Contact
@@ -38,7 +40,8 @@ class MessageTemplateSerializer(serializers.ModelSerializer):
         return value.strip().lower()
 
     def validate_body_text(self, value):
-        if not value.strip():
+        value = value.strip()
+        if not value:
             raise serializers.ValidationError("Body text is required.")
         return value
 
@@ -87,3 +90,14 @@ class SendTemplateSerializer(serializers.Serializer):
         if not Conversation.objects.filter(id=value, organization=organization).exists():
             raise serializers.ValidationError("Conversation not found in current organization.")
         return value
+
+    def validate(self, attrs):
+        template = self.context["template"]
+        parameter_indexes = {int(value) for value in re.findall(r"{{\s*(\d+)\s*}}", template.body_text)}
+        expected_count = max(parameter_indexes, default=0)
+        parameters = attrs.get("parameters", [])
+        if len(parameters) != expected_count:
+            raise serializers.ValidationError(
+                {"parameters": f"This template requires exactly {expected_count} parameter(s)."}
+            )
+        return attrs

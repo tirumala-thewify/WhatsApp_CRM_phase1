@@ -1,3 +1,6 @@
+import logging
+
+from django.db.models.deletion import ProtectedError
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
@@ -15,6 +18,51 @@ from whatsapp.sending import WhatsAppSendError, send_whatsapp_template_message
 
 from .models import MessageTemplate
 from .serializers import MessageTemplateSerializer, SendTemplateSerializer
+
+
+logger = logging.getLogger(__name__)
+
+
+def count_json_template_references(items, template_id):
+    template_id = str(template_id)
+    return sum(
+        1
+        for item_list in items
+        if any(str(item.get("template_id", "")) == template_id for item in item_list if isinstance(item, dict))
+    )
+
+
+def get_template_dependencies(template):
+    from automations.models import AutomationRule
+    from flows.models import CustomerFlow
+
+    dependencies = {}
+    broadcast_count = template.broadcast_campaigns.count()
+    if broadcast_count:
+        dependencies["broadcasts"] = broadcast_count
+
+    automation_count = count_json_template_references(
+        AutomationRule.objects.filter(organization=template.organization).values_list("actions_json", flat=True),
+        template.id,
+    )
+    if automation_count:
+        dependencies["automations"] = automation_count
+
+    flow_count = count_json_template_references(
+        CustomerFlow.objects.filter(organization=template.organization).values_list("steps_json", flat=True),
+        template.id,
+    )
+    if flow_count:
+        dependencies["flows"] = flow_count
+    return dependencies
+
+
+def format_dependency_error(dependencies):
+    descriptions = [
+        f"{count} {dependency[:-1] if count == 1 else dependency}"
+        for dependency, count in dependencies.items()
+    ]
+    return f"This template cannot be deleted because it is currently used by {', '.join(descriptions)}."
 
 
 def get_current_organization(user):
@@ -120,7 +168,32 @@ class MessageTemplateDetailView(APIView):
         if not can_manage_settings(membership):
             return Response({"detail": "Only owners and admins can manage templates."}, status=status.HTTP_403_FORBIDDEN)
 
-        template.delete()
+        dependencies = get_template_dependencies(template)
+        if dependencies:
+            return Response(
+                {"detail": format_dependency_error(dependencies), "dependencies": dependencies},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        try:
+            template.delete()
+        except ProtectedError:
+            dependencies = get_template_dependencies(template)
+            logger.warning(
+                "Template deletion blocked by protected dependencies template_id=%s organization_id=%s dependencies=%s",
+                template.id,
+                template.organization_id,
+                dependencies,
+            )
+            detail = (
+                format_dependency_error(dependencies)
+                if dependencies
+                else "This template cannot be deleted because it is currently in use."
+            )
+            return Response(
+                {"detail": detail, "dependencies": dependencies},
+                status=status.HTTP_409_CONFLICT,
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -150,7 +223,10 @@ class SendMessageTemplateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        serializer = SendTemplateSerializer(data=request.data, context={"organization": organization})
+        serializer = SendTemplateSerializer(
+            data=request.data,
+            context={"organization": organization, "template": template},
+        )
         serializer.is_valid(raise_exception=True)
 
         contact = Contact.objects.get(id=serializer.validated_data["contact_id"], organization=organization)

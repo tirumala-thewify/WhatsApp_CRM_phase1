@@ -228,7 +228,14 @@ function TeamSettings({ embedded = false }) {
           <SettingsCard className="contacts-panel settings-table-card">
             <div className="settings-card__header"><div><h2>Members</h2><p>Active workspace members and role assignments.</p></div><span className="pill">{members.length} total</span></div>
             <SettingsTableWrapper>
-              <table className="contacts-table">
+              <table className="contacts-table team-members-table">
+                <colgroup>
+                  <col className="team-column--email" />
+                  <col className="team-column--role" />
+                  <col className="team-column--status" />
+                  <col className="team-column--date" />
+                  <col className="team-column--member-actions" />
+                </colgroup>
                 <thead>
                   <tr>
                     <th>Email</th>
@@ -241,7 +248,7 @@ function TeamSettings({ embedded = false }) {
                 <tbody>
                   {members.map((member) => (
                     <tr key={member.id}>
-                      <td>{member.email}</td>
+                      <td className="team-email-cell"><span title={member.email}>{member.email}</span></td>
                       <td>{member.role}</td>
                       <td><span className={`pill pill--${member.status}`}>{member.status}</span></td>
                       <td>{formatDate(member.joined_at)}</td>
@@ -281,6 +288,14 @@ function TeamSettings({ embedded = false }) {
             {invitations.length > 0 ? (
               <SettingsTableWrapper className="team-table-scroll">
                 <table className="contacts-table team-invitations-table">
+                  <colgroup>
+                    <col className="team-column--email" />
+                    <col className="team-column--role" />
+                    <col className="team-column--status" />
+                    <col className="team-column--date" />
+                    <col className="team-column--link" />
+                    <col className="team-column--invitation-actions" />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Email</th>
@@ -294,7 +309,7 @@ function TeamSettings({ embedded = false }) {
                   <tbody>
                     {invitations.map((invitation) => (
                       <tr key={invitation.id}>
-                        <td>{invitation.email}</td>
+                        <td className="team-email-cell"><span title={invitation.email}>{invitation.email}</span></td>
                         <td>{invitation.role}</td>
                         <td>
                           <span className={`pill pill--${invitation.status}`}>{invitation.status}</span>

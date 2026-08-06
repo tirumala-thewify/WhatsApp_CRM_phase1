@@ -78,6 +78,23 @@ class AutomationMedia(models.Model):
     def __str__(self):
         return self.filename
 
+    # Generic media-library naming, while retaining the legacy automation fields.
+    @property
+    def original_filename(self):
+        return self.filename
+
+    @property
+    def uploaded_by(self):
+        return self.created_by
+
+
+class Media(AutomationMedia):
+    """Reusable view of the existing media table; IDs remain backward compatible."""
+
+    class Meta:
+        proxy = True
+        verbose_name_plural = "media"
+
 
 class AutomationLog(models.Model):
     STATUS_SUCCESS = "success"

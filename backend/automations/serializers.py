@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from conversations.models import Conversation
 
-from .models import AutomationLog, AutomationMedia, AutomationRule
+from .models import AutomationLog, AutomationMedia, AutomationRule, Media
 
 
 SUPPORTED_ACTION_TYPES = {
@@ -168,6 +168,21 @@ class AutomationMediaSerializer(serializers.ModelSerializer):
     class Meta:
         model = AutomationMedia
         fields = ["id", "filename", "mime_type", "media_type", "size", "file_url", "created_at"]
+        read_only_fields = fields
+
+    def get_file_url(self, obj):
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.file.url) if request else obj.file.url
+
+
+class MediaSerializer(serializers.ModelSerializer):
+    original_filename = serializers.CharField(source="filename", read_only=True)
+    uploaded_by = serializers.IntegerField(source="created_by_id", read_only=True)
+    file_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Media
+        fields = ["id", "media_type", "original_filename", "uploaded_by", "created_at", "file_url"]
         read_only_fields = fields
 
     def get_file_url(self, obj):

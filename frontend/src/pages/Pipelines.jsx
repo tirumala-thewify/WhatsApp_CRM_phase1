@@ -5,7 +5,20 @@ import { getContacts } from "../services/contactService.js";
 import { createDeal, getDeals, updateDeal } from "../services/pipelineService.js";
 
 const defaultStages = ["New", "Qualified", "Proposal", "Won"];
-const emptyDeal = { title: "", value: "", stage: "New", contact: "", notes: "" };
+const emptyDeal = {
+  title: "",
+  value: "",
+  stage: "New",
+  contact: "",
+  notes: "",
+  contactMode: "existing",
+  customerName: "",
+  phoneNumber: "",
+  email: "",
+  company: "",
+  leadNotes: "",
+  leadSource: "manual",
+};
 const emptyDealDetails = { title: "", value: "0", stage: "New", notes: "" };
 
 function formatCurrency(value) {
@@ -23,6 +36,11 @@ function requestErrorMessage(error, fallback) {
   if (data?.contact?.[0]) return data.contact[0];
   if (data?.title?.[0]) return data.title[0];
   if (data?.value?.[0]) return data.value[0];
+  if (data?.new_lead) {
+    if (typeof data.new_lead === "string") return data.new_lead;
+    const firstError = Object.values(data.new_lead).flat()[0];
+    if (firstError) return firstError;
+  }
   if (data?.non_field_errors?.[0]) return data.non_field_errors[0];
   return fallback;
 }
@@ -117,8 +135,18 @@ function Pipelines() {
       source: "manual",
       notes: formData.notes,
     };
-    if (formData.contact) {
+    if (formData.contactMode === "existing" && formData.contact) {
       payload.contact = Number(formData.contact);
+    }
+    if (formData.contactMode === "new") {
+      payload.new_lead = {
+        customer_name: formData.customerName,
+        phone_number: formData.phoneNumber,
+        email: formData.email,
+        company: formData.company,
+        notes: formData.leadNotes,
+        source: formData.leadSource,
+      };
     }
 
     try {
@@ -209,6 +237,29 @@ function Pipelines() {
       {showForm ? (
         <form className="panel contact-form" onSubmit={handleCreateDeal}>
           <h2>Create deal</h2>
+          <fieldset className="deal-contact-toggle">
+            <legend>Customer</legend>
+            <label>
+              <input
+                checked={formData.contactMode === "existing"}
+                name="contactMode"
+                onChange={updateField}
+                type="radio"
+                value="existing"
+              />
+              Existing Contact
+            </label>
+            <label>
+              <input
+                checked={formData.contactMode === "new"}
+                name="contactMode"
+                onChange={updateField}
+                type="radio"
+                value="new"
+              />
+              New Lead
+            </label>
+          </fieldset>
           <div className="form-grid">
             <label>
               Deal name
@@ -228,17 +279,52 @@ function Pipelines() {
                 ))}
               </select>
             </label>
-            <label>
-              Contact
-              <select name="contact" onChange={updateField} value={formData.contact}>
-                <option value="">No contact linked</option>
-                {contacts.map((contact) => (
-                  <option key={contact.id} value={contact.id}>
-                    {contact.full_name || contact.phone_number}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {formData.contactMode === "existing" ? (
+              <label>
+                Contact
+                <select name="contact" onChange={updateField} value={formData.contact}>
+                  <option value="">No contact linked</option>
+                  {contacts.map((contact) => (
+                    <option key={contact.id} value={contact.id}>
+                      {contact.full_name || contact.phone_number}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <>
+                <label>
+                  Customer name
+                  <input name="customerName" onChange={updateField} required type="text" value={formData.customerName} />
+                </label>
+                <label>
+                  Mobile number
+                  <input name="phoneNumber" onChange={updateField} required type="tel" value={formData.phoneNumber} />
+                </label>
+                <label>
+                  Email
+                  <input name="email" onChange={updateField} type="email" value={formData.email} />
+                </label>
+                <label>
+                  Company
+                  <input name="company" onChange={updateField} type="text" value={formData.company} />
+                </label>
+                <label>
+                  Source
+                  <select name="leadSource" onChange={updateField} value={formData.leadSource}>
+                    <option value="manual">Manual</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="website">Website</option>
+                    <option value="referral">Referral</option>
+                    <option value="walk_in">Walk-in</option>
+                  </select>
+                </label>
+                <label>
+                  Lead notes
+                  <textarea name="leadNotes" onChange={updateField} rows="3" value={formData.leadNotes} />
+                </label>
+              </>
+            )}
           </div>
           <label>
             Notes

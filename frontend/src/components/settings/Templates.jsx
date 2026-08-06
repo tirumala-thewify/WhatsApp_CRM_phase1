@@ -56,6 +56,7 @@ function Templates({ embedded = false }) {
   const [filters, setFilters] = useState({ search: "", category: "", status: "", language: "" });
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [deletingTemplateId, setDeletingTemplateId] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -163,18 +164,28 @@ function Templates({ embedded = false }) {
   }
 
   async function handleDelete(template) {
+    if (deletingTemplateId !== null) return;
     const confirmed = window.confirm(`Delete template ${template.name}?`);
     if (!confirmed) return;
 
+    setDeletingTemplateId(template.id);
     setError("");
     setMessage("");
 
     try {
       await deleteTemplate(template.id);
+      setTemplates((current) => current.filter((item) => item.id !== template.id));
+      setSendData((current) =>
+        String(current.templateId) === String(template.id)
+          ? { ...current, templateId: "" }
+          : current,
+      );
+      if (editingTemplateId === template.id) resetForm();
       setMessage("Template deleted.");
-      await loadTemplates();
-    } catch {
-      setError("Unable to delete template.");
+    } catch (requestError) {
+      setError(requestError.response?.data?.detail || "Unable to delete template.");
+    } finally {
+      setDeletingTemplateId(null);
     }
   }
 
@@ -213,7 +224,12 @@ function Templates({ embedded = false }) {
       setMessage("Template message sent.");
       setSendData({ templateId: "", contactId: "", parameters: "" });
     } catch (requestError) {
-      setError(requestError.response?.data?.detail || "Unable to send template.");
+      setError(
+        requestError.response?.data?.detail ||
+          requestError.response?.data?.parameters?.[0] ||
+          requestError.response?.data?.non_field_errors?.[0] ||
+          "Unable to send template.",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -449,9 +465,14 @@ function Templates({ embedded = false }) {
                             Send
                           </button>
                         ) : null}
-                        <button className="button button--small" onClick={() => handleDelete(template)} type="button">
+                        <button
+                          className="button button--small"
+                          disabled={deletingTemplateId !== null}
+                          onClick={() => handleDelete(template)}
+                          type="button"
+                        >
                           <Trash2 size={14} aria-hidden="true" />
-                          Delete
+                          {deletingTemplateId === template.id ? "Deleting..." : "Delete"}
                         </button>
                       </div>
                     </td>

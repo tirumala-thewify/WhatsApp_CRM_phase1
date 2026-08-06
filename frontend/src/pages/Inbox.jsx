@@ -423,7 +423,7 @@ function Inbox() {
       event.target.reset();
       await loadConversations(filters, selectedConversation.id);
     } catch (requestError) {
-      const detail = requestError.response?.data?.detail || requestError.response?.data?.file?.[0];
+      const detail = requestError.response?.data?.detail || requestError.response?.data?.message || requestError.response?.data?.file?.[0];
       const failedMessage = requestError.response?.data?.data;
       if (failedMessage) {
         setMessages((current) => [...current, failedMessage]);

@@ -1,4 +1,8 @@
 from unittest.mock import patch
+from io import BytesIO
+import json
+from types import SimpleNamespace
+from urllib.error import HTTPError
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -13,6 +17,82 @@ from organizations.models import create_organization_for_user
 from support.models import Tag
 from .dispatching import dispatch_inbound_consumers
 from .models import InboundDispatchLog
+from .sending import WhatsAppSendError, force_whatsapp_send_mode, send_whatsapp_media_message, send_whatsapp_text_message
+
+
+class GraphResponse:
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self.payload
+
+
+class ManualWhatsAppSendingTests(TestCase):
+    def setUp(self):
+        self.config = SimpleNamespace(phone_number_id="phone-id", access_token="secret-token")
+
+    @patch("whatsapp.sending.urlopen", return_value=GraphResponse({"messages": [{"id": "wamid.1"}]}))
+    def test_text_send_normalizes_number_and_uses_expected_payload(self, mocked_open):
+        with force_whatsapp_send_mode("real"):
+            result = send_whatsapp_text_message(self.config, "+1 (555) 123-4567", "Hello")
+        request = mocked_open.call_args.args[0]
+        payload = json.loads(request.data)
+        self.assertEqual(result.external_message_id, "wamid.1")
+        self.assertEqual(payload, {
+            "messaging_product": "whatsapp", "recipient_type": "individual", "to": "15551234567",
+            "type": "text", "text": {"preview_url": False, "body": "Hello"},
+        })
+        self.assertEqual(request.headers["Authorization"], "Bearer secret-token")
+
+    @patch("whatsapp.sending.urlopen")
+    def test_meta_authentication_rejection_is_readable(self, mocked_open):
+        body = BytesIO(json.dumps({"error": {"message": "Authentication Error", "type": "OAuthException", "code": 190, "fbtrace_id": "trace"}}).encode())
+        mocked_open.side_effect = HTTPError("https://graph.facebook.com", 401, "Unauthorized", {}, body)
+        with force_whatsapp_send_mode("real"), self.assertRaisesRegex(WhatsAppSendError, "authentication failed"):
+            send_whatsapp_text_message(self.config, "15551234567", "Hello")
+
+    def test_missing_configuration_is_rejected(self):
+        with force_whatsapp_send_mode("real"), self.assertRaisesRegex(WhatsAppSendError, "Missing active"):
+            send_whatsapp_text_message(None, "15551234567", "Hello")
+
+    @patch("whatsapp.sending.urlopen", return_value=GraphResponse({"messages": [{"id": "wamid.media"}]}))
+    def test_media_send_uses_meta_media_id_and_normalized_number(self, mocked_open):
+        with force_whatsapp_send_mode("real"):
+            result = send_whatsapp_media_message(self.config, "+91 98765-43210", "image", meta_media_id="media-id")
+        payload = json.loads(mocked_open.call_args.args[0].data)
+        self.assertEqual(result.external_message_id, "wamid.media")
+        self.assertEqual(payload["to"], "919876543210")
+        self.assertEqual(payload["image"], {"id": "media-id"})
+
+
+class ManualInboxFailureTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(email="manual-send@example.com")
+        self.organization = create_organization_for_user(self.user, "Manual Send Test")
+        self.contact = Contact.objects.create(organization=self.organization, phone_number="15551234567")
+        self.conversation = Conversation.objects.create(organization=self.organization, contact=self.contact)
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    @patch("conversations.views.send_whatsapp_text_message", side_effect=WhatsAppSendError("Message failed: Authentication Error"))
+    def test_failed_manual_send_creates_exactly_one_failed_record(self, _mocked_send):
+        response = self.client.post(
+            f"/api/conversations/{self.conversation.id}/messages/",
+            {"text": "Hello", "message_type": "text"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.data["detail"], "Message failed: Authentication Error")
+        messages = Message.objects.filter(conversation=self.conversation)
+        self.assertEqual(messages.count(), 1)
+        self.assertEqual(messages.get().delivery_status, Message.DELIVERY_FAILED)
 
 
 @patch.dict("os.environ", {"WHATSAPP_SEND_MODE": "mock"}, clear=False)

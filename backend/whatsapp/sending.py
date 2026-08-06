@@ -25,6 +25,42 @@ class WhatsAppSendResult:
     meta_media_id: str = ""
 
 
+def normalize_phone_number(value):
+    """Return the international digits Meta expects without changing stored data."""
+    normalized = "".join(character for character in str(value or "") if character.isdigit())
+    if not normalized:
+        raise WhatsAppSendError("Contact phone number is missing or invalid.")
+    return normalized
+
+
+def meta_http_error(error, operation):
+    """Log Meta's safe structured error fields and return a useful client error."""
+    raw_body = error.read().decode("utf-8", errors="replace")
+    try:
+        payload = json.loads(raw_body) if raw_body else {}
+    except json.JSONDecodeError:
+        payload = {}
+    meta_error = payload.get("error") if isinstance(payload, dict) else {}
+    meta_error = meta_error if isinstance(meta_error, dict) else {}
+    fields = {
+        "message": meta_error.get("message"),
+        "type": meta_error.get("type"),
+        "code": meta_error.get("code"),
+        "error_subcode": meta_error.get("error_subcode"),
+        "fbtrace_id": meta_error.get("fbtrace_id"),
+        "error_data": meta_error.get("error_data"),
+    }
+    logger.warning("Meta WhatsApp %s failed status=%s error=%s", operation, error.code, fields)
+    if fields["code"] == 190:
+        return WhatsAppSendError("Message failed: WhatsApp authentication failed. Update the permanent access token in Settings.")
+    if fields["code"] == 131047:
+        return WhatsAppSendError("Message failed: recipient is outside the 24-hour window. Send an approved template.")
+    safe_message = str(fields["message"] or "").strip()
+    if safe_message:
+        return WhatsAppSendError(f"Message failed: {safe_message}")
+    return WhatsAppSendError(f"Meta WhatsApp API rejected the {operation} (HTTP {error.code}).")
+
+
 def get_send_mode():
     return _forced_send_mode.get() or os.environ.get("WHATSAPP_SEND_MODE", "mock").lower()
 
@@ -54,8 +90,7 @@ def build_graph_request(url, payload):
 
 
 def send_whatsapp_text_message(config, to_phone_number, text):
-    if not to_phone_number:
-        raise WhatsAppSendError("Contact phone number is missing.")
+    to_phone_number = normalize_phone_number(to_phone_number)
     if not text.strip():
         raise WhatsAppSendError("Message text is required.")
 
@@ -84,9 +119,10 @@ def send_whatsapp_text_message(config, to_phone_number, text):
     url = f"https://graph.facebook.com/{get_graph_version()}/{config.phone_number_id}/messages"
     payload = {
         "messaging_product": "whatsapp",
+        "recipient_type": "individual",
         "to": to_phone_number,
         "type": "text",
-        "text": {"body": text},
+        "text": {"preview_url": False, "body": text},
     }
     request = Request(
         url,
@@ -103,14 +139,7 @@ def send_whatsapp_text_message(config, to_phone_number, text):
             response_body = response.read().decode("utf-8")
             response_data = json.loads(response_body) if response_body else {}
     except HTTPError as error:
-        safe_body = error.read().decode("utf-8", errors="replace")
-        logger.warning(
-            "Meta WhatsApp send failed status=%s phone_number_id=%s response=%s",
-            error.code,
-            config.phone_number_id,
-            safe_body[:500],
-        )
-        raise WhatsAppSendError("Meta WhatsApp API rejected the message.") from error
+        raise meta_http_error(error, "message send") from error
     except URLError as error:
         logger.warning(
             "Meta WhatsApp send network failure phone_number_id=%s reason=%s",
@@ -325,14 +354,7 @@ def upload_whatsapp_media(config, media_file, mime_type):
             response_body = response.read().decode("utf-8")
             response_data = json.loads(response_body) if response_body else {}
     except HTTPError as error:
-        safe_body = error.read().decode("utf-8", errors="replace")
-        logger.warning(
-            "Meta WhatsApp media upload failed status=%s phone_number_id=%s response=%s",
-            error.code,
-            config.phone_number_id,
-            safe_body[:500],
-        )
-        raise WhatsAppSendError("Meta WhatsApp API rejected the media upload.") from error
+        raise meta_http_error(error, "media upload") from error
     except URLError as error:
         logger.warning(
             "Meta WhatsApp media upload network failure phone_number_id=%s reason=%s",
@@ -360,8 +382,7 @@ def upload_whatsapp_media(config, media_file, mime_type):
 
 
 def send_whatsapp_media_message(config, to_phone_number, message_type, meta_media_id="", caption="", filename="", media_url=""):
-    if not to_phone_number:
-        raise WhatsAppSendError("Contact phone number is missing.")
+    to_phone_number = normalize_phone_number(to_phone_number)
     if message_type not in {"image", "document", "audio", "video"}:
         raise WhatsAppSendError("Unsupported media message type.")
     if not meta_media_id and not media_url:
@@ -401,6 +422,7 @@ def send_whatsapp_media_message(config, to_phone_number, message_type, meta_medi
 
     payload = {
         "messaging_product": "whatsapp",
+        "recipient_type": "individual",
         "to": to_phone_number,
         "type": message_type,
         message_type: media_payload,
@@ -422,15 +444,7 @@ def send_whatsapp_media_message(config, to_phone_number, message_type, meta_medi
             response_body = response.read().decode("utf-8")
             response_data = json.loads(response_body) if response_body else {}
     except HTTPError as error:
-        safe_body = error.read().decode("utf-8", errors="replace")
-        logger.warning(
-            "Meta WhatsApp media send failed status=%s phone_number_id=%s media_type=%s response=%s",
-            error.code,
-            config.phone_number_id,
-            message_type,
-            safe_body[:500],
-        )
-        raise WhatsAppSendError("Meta WhatsApp API rejected the media message.") from error
+        raise meta_http_error(error, "media message send") from error
     except URLError as error:
         logger.warning(
             "Meta WhatsApp media send network failure phone_number_id=%s media_type=%s reason=%s",

@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -42,9 +43,13 @@ class DealListCreateView(APIView):
         if organization is None:
             return Response({"detail": "No active organization found."}, status=status.HTTP_404_NOT_FOUND)
 
-        serializer = DealSerializer(data=request.data, context={"organization": organization})
+        serializer = DealSerializer(
+            data=request.data,
+            context={"organization": organization, "request_user": request.user},
+        )
         serializer.is_valid(raise_exception=True)
-        deal = serializer.save(organization=organization)
+        with transaction.atomic():
+            deal = serializer.save(organization=organization)
         from automations.models import AutomationRule
         from automations.services import enqueue_automations
 

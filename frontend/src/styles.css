@@ -1921,6 +1921,34 @@ textarea:focus {
   text-transform: capitalize;
 }
 
+.deal-contact-toggle {
+  align-items: center;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin: 0;
+  padding: 0;
+}
+
+.deal-contact-toggle legend {
+  font-weight: 650;
+  margin-bottom: 8px;
+  width: 100%;
+}
+
+.deal-contact-toggle label {
+  align-items: center;
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+}
+
+.deal-contact-toggle input {
+  margin: 0;
+  width: auto;
+}
+
 .pipeline-analytics {
   display: grid;
   gap: 10px;

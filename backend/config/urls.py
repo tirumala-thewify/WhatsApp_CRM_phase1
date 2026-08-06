@@ -4,6 +4,7 @@ from django.conf.urls.static import static
 from django.urls import include, path
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
+from automations.views import MediaListView, MediaUploadView
 
 
 @api_view(["GET"])
@@ -21,6 +22,8 @@ urlpatterns = [
     path("api/whatsapp/", include("whatsapp.urls")),
     path("api/templates/", include("templates.urls")),
     path("api/automations/", include("automations.urls")),
+    path("api/media/", MediaListView.as_view(), name="media-list"),
+    path("api/media/upload/", MediaUploadView.as_view(), name="media-upload"),
     path("api/flows/", include("flows.urls")),
     path("api/pipelines/", include("pipelines.urls")),
     path("api/broadcasts/", include("broadcasts.urls")),
